@@ -360,7 +360,7 @@
     return getDiscordUser()?.banned === true;
   }
 
-  const DISCORD_BAN_MESSAGE = "Your Discord account is banned. You can stay signed in, but you can't use Discord actions.";
+  const DISCORD_BAN_MESSAGE = "Your Discord account is banned.";
 
   function tellDiscordBanned() {
     scrimsToast(DISCORD_BAN_MESSAGE);
@@ -1250,7 +1250,6 @@
     const adminSlotsEl = root.querySelector("#scrims-admin-slots");
     const adminCapLabel = root.querySelector("#scrims-admin-cap-label");
     const signInBtn = root.querySelector("#scrims-queue-sign-in");
-    const banNotice = root.querySelector("#scrims-discord-ban-notice");
     const slotsEl = root.querySelector("#scrims-queue-slots");
     if (queueSection) {
       queueSection.classList.toggle("scrims-glass--queue-live", matchLive);
@@ -1291,11 +1290,6 @@
       signedIn && !matchLive && !userQueued && !lobbyContext
     );
     const showSignIn = Boolean(!signedIn && !matchLive);
-    const accountBanned = signedIn && discordAccountBanned();
-    if (banNotice) {
-      banNotice.classList.toggle("hidden", !accountBanned);
-      banNotice.hidden = !accountBanned;
-    }
 
     if (signInBtn) {
       signInBtn.classList.toggle("hidden", !showSignIn);
@@ -1374,11 +1368,6 @@
       endMatchBtn.hidden = !showEnd;
       endMatchBtn.disabled = !showEnd || ending;
       setCtaPending(endMatchBtn, ending, "End match");
-    }
-    for (const button of [createBtn, joinPlayerBtn, joinAdminBtn, cancelLobbyBtn, leaveBtn, startMatchBtn, endMatchBtn]) {
-      if (!button) continue;
-      if (accountBanned) button.title = DISCORD_BAN_MESSAGE;
-      else if (button.title === DISCORD_BAN_MESSAGE) button.removeAttribute("title");
     }
 
     if (slotsEl) {

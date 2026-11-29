@@ -7177,26 +7177,6 @@ async function refreshNavFlags() {
   } catch {
   }
 }
-async function saveNavFlags(next) {
-  const previous = { ...navFlags };
-  applyNavFlags(next);
-  try {
-    const res = await fetch(navFlagsApiUrl(), {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(navFlags)
-    });
-    if (!res.ok) throw new Error("nav_flags_save_failed");
-    applyNavFlags(await res.json());
-  } catch {
-    applyNavFlags(previous);
-    window.pushCafeNotification?.({
-      title: "Couldn't save",
-      body: "The admin switches were not updated."
-    });
-  }
-}
 function syncAdminSettingsAccess() {
   const admin = isCafeNavAdmin();
   const btn = document.querySelector('.settings-tab-btn[data-settings-tab="admin"]');
@@ -7205,8 +7185,6 @@ function syncAdminSettingsAccess() {
     btn.classList.toggle("hidden", !admin);
   }
   if (!admin && settingsTabId === "admin") setSettingsTab("system", { instant: true });
-  syncSettingsToggle(document.getElementById("settings-enable-scrims"), navFlags.scrims === true);
-  syncSettingsToggle(document.getElementById("settings-enable-mouse-compare"), navFlags.mouseCompare === true);
   syncSettingsTabGlider({ instant: true });
 }
 function initSettingsModal() {
@@ -7216,8 +7194,6 @@ function initSettingsModal() {
   const compactToggle = document.getElementById("settings-compact-sidebar");
   const soundsToggle = document.getElementById("settings-system-sounds");
   const motionToggle = document.getElementById("settings-reduced-motion");
-  const scrimsToggle = document.getElementById("settings-enable-scrims");
-  const mouseCompareToggle = document.getElementById("settings-enable-mouse-compare");
     if (!modal) return;
     initSettingsModalTabs();
   if (backdrop) backdrop.addEventListener("click", closeSettingsModal);
@@ -7246,18 +7222,6 @@ function initSettingsModal() {
             saveAppSettings();
             applyAppSettings();
         });
-    }
-    if (scrimsToggle) {
-      scrimsToggle.addEventListener("change", () => {
-        if (!isCafeNavAdmin()) return;
-        void saveNavFlags({ ...navFlags, scrims: scrimsToggle.checked });
-      });
-    }
-    if (mouseCompareToggle) {
-      mouseCompareToggle.addEventListener("change", () => {
-        if (!isCafeNavAdmin()) return;
-        void saveNavFlags({ ...navFlags, mouseCompare: mouseCompareToggle.checked });
-      });
     }
     initSettingsUiSoundGlide();
     initSettingsUiRefreshGlide();
