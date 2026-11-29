@@ -58,7 +58,7 @@ const topBarLabels = coreFreeze({
   more: "More"
 });
 let activeFlyoutType = null;
-let navFlags = { scrims: false, mouseCompare: false };
+let navFlags = { scrims: true, mouseCompare: false };
 let activeFlyoutParentBtn = null;
 let flyoutTitleAnimToken = 0;
 let flyoutContentAnimToken = 0;
