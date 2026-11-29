@@ -7502,6 +7502,17 @@ html.reduce-motion .keyboard-checker-key {
   flex: 0 1 auto;
   margin-top: 0;
 }
+#page-scrims .scrims-ban-notice {
+  margin: 1.35rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: #fff;
+}
+#page-scrims .scrims-ban-notice.hidden {
+  display: none !important;
+}
 #page-scrims .scrims-lobby-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

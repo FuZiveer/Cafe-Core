@@ -154,16 +154,9 @@
     url.searchParams.set("return_to", currentReturnToForLogout());
     return url.toString();
   }
-  function notifyDiscordBan() {
-    window.pushCafeNotification?.({
-      title: "Account banned",
-      body: "This Discord account is not allowed to use Café Core."
-    });
-  }
   function clearAuthQueryFromUrl() {
     const params = new URLSearchParams(window.location.search);
     if (!params.has("auth")) return;
-    if (params.get("auth") === "discord_banned") notifyDiscordBan();
     const auth = params.get("auth");
     if (auth && auth !== "discord_ok") {
       try {
@@ -210,10 +203,6 @@
     const res = await fetch(url, { credentials: "include" });
     if (!res.ok) throw new Error("auth_me_failed");
     const data = await res.json();
-    if (data?.banned) {
-      notifyDiscordBan();
-      return null;
-    }
     return data?.user ?? null;
   }
   async function consumePartitionHandoffIfPresent(authBase) {

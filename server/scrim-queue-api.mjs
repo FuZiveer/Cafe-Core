@@ -1,4 +1,4 @@
-import { applyCors, getSessionUser, sendJson } from "./discord-auth.mjs";
+import { applyCors, getSessionUser, isBannedDiscordUser, sendJson } from "./discord-auth.mjs";
 import {
   ADMIN_CAP,
   QUEUE_CAP,
@@ -28,6 +28,12 @@ import {
   isMatchBotConfigured,
   startDiscordMatchBot
 } from "./discord-match-bot.mjs";
+
+function rejectBannedPlayer(res, user) {
+  if (!isBannedDiscordUser(user)) return false;
+  sendJson(res, 403, { error: "banned" });
+  return true;
+}
 
 async function readJsonBody(req) {
   const chunks = [];
@@ -143,6 +149,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     if (await readJsonBody(req) === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;
@@ -189,6 +196,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     const body = await readJsonBody(req);
     if (body === null) {
       sendJson(res, 400, { error: "invalid_json" });
@@ -227,6 +235,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     if (await readJsonBody(req) === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;
@@ -271,6 +280,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     if (await readJsonBody(req) === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;
@@ -311,6 +321,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     const body = await readJsonBody(req);
     if (body === null) {
       sendJson(res, 400, { error: "invalid_json" });
@@ -339,6 +350,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       sendJson(res, 401, { error: "sign_in_required" });
       return true;
     }
+    if (rejectBannedPlayer(res, user)) return true;
     if (await readJsonBody(req) === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;

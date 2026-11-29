@@ -157,9 +157,7 @@ function verifySessionPayload(token, secret) {
   }
 }
 function verifySession(token, secret) {
-  const user = verifySessionPayload(token, secret)?.user ?? null;
-  if (isBannedDiscordUser(user)) return null;
-  return user;
+  return verifySessionPayload(token, secret)?.user ?? null;
 }
 function getRequestSessionPayload(req, cfg) {
   const cookies = parseCookies(req.headers.cookie);
@@ -176,12 +174,12 @@ async function refreshSessionUserFromDiscord(payload) {
 }
 async function resolveSessionUserForApi(req, res, cfg, url) {
   const payload = getRequestSessionPayload(req, cfg);
-  if (!payload?.user || isBannedDiscordUser(payload.user)) return null;
+  if (!payload?.user) return null;
   let user = payload.user;
   const forceRefresh = url.searchParams.get("refresh") === "1";
   if (!forceRefresh || !payload.accessToken) return user;
   const refreshed = await refreshSessionUserFromDiscord(payload);
-  if (!refreshed || isBannedDiscordUser(refreshed)) return null;
+  if (!refreshed) return user;
   user = refreshed;
   const cOpts = cookieOpts(cfg);
   const session = signSession(
@@ -324,8 +322,8 @@ function discordAvatarUrl(user) {
   const index = Number((BigInt(user.id) >> 22n) % 6n);
   return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
-const BANNED_DISCORD_USERNAMES = new Set(["1mj4ck"]);
-function isBannedDiscordUser(user) {
+const BANNED_DISCORD_USERNAMES = new Set([]);
+export function isBannedDiscordUser(user) {
   if (!user) return false;
   const names = [user.username, user.globalName, user.global_name, user.displayName];
   return names.some((name) => BANNED_DISCORD_USERNAMES.has(String(name || "").trim().toLowerCase().replace(/^@/, "")));
@@ -414,25 +412,8 @@ export async function handleDiscordAuthRequest(req, res, url) {
   }
   if (pathname === "/api/auth/me") {
     applyCors(req, res, cfg);
-    const payload = getRequestSessionPayload(req, cfg);
-    if (isBannedDiscordUser(payload?.user)) {
-      clearCookie(res, SESSION_COOKIE, cOpts);
-      if (cfg.crossSiteCookies) {
-        clearCookie(res, SESSION_COOKIE, {
-          secure: cfg.cookieSecure,
-          sameSite: "None",
-          partitioned: false
-        });
-      }
-      sendJson(res, 200, { user: null, banned: true });
-      return true;
-    }
     const user = await resolveSessionUserForApi(req, res, cfg, url);
-    if (isBannedDiscordUser(user)) {
-      clearCookie(res, SESSION_COOKIE, cOpts);
-      sendJson(res, 200, { user: null, banned: true });
-      return true;
-    }
+    if (user) user.banned = isBannedDiscordUser(user);
     sendJson(res, 200, { user: user ?? null });
     return true;
   }
@@ -560,11 +541,6 @@ export async function handleDiscordAuthRequest(req, res, url) {
       const rawUser = await fetchDiscordUser(accessToken);
       const user = normalizeUser(rawUser);
       if (!user) throw new Error("invalid_user");
-      if (isBannedDiscordUser(user)) {
-        clearCookie(res, SESSION_COOKIE, cOpts);
-        redirect(res, appendAuthQuery(afterLogin, "discord_banned"));
-        return true;
-      }
       const session = signSession(
         {
           user,

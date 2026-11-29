@@ -356,6 +356,16 @@
     return typeof window.getDiscordAuthUser === "function" ? window.getDiscordAuthUser() : null;
   }
 
+  function discordAccountBanned() {
+    return getDiscordUser()?.banned === true;
+  }
+
+  const DISCORD_BAN_MESSAGE = "Your Discord account is banned. You can stay signed in, but you can't use Discord actions.";
+
+  function tellDiscordBanned() {
+    scrimsToast(DISCORD_BAN_MESSAGE);
+  }
+
   function myDiscordId() {
     const id = getDiscordUser()?.id;
     return id ? String(id) : "";
@@ -1143,6 +1153,10 @@
   }
 
   async function submitVeto(body) {
+    if (discordAccountBanned()) {
+      tellDiscordBanned();
+      return;
+    }
     if (vetoSubmitLock) return;
     const lobby = activeLobbyId || getLobbyCodeFromUrl();
     if (!lobby) return;
@@ -1157,7 +1171,8 @@
       applyServerQueuePayload(data);
     } catch (err) {
       const code = err.body?.error;
-      if (code === "not_captain") scrimsToast("Only this team's captain can take this turn.");
+      if (code === "banned") tellDiscordBanned();
+      else if (code === "not_captain") scrimsToast("Only this team's captain can take this turn.");
       else if (code === "map_unavailable") scrimsToast("That map is already banned or picked.");
       else if (code === "veto_closed") scrimsToast("Map ban is already finished.");
       else scrimsToast("Couldn't update the map ban.");
@@ -1235,6 +1250,7 @@
     const adminSlotsEl = root.querySelector("#scrims-admin-slots");
     const adminCapLabel = root.querySelector("#scrims-admin-cap-label");
     const signInBtn = root.querySelector("#scrims-queue-sign-in");
+    const banNotice = root.querySelector("#scrims-discord-ban-notice");
     const slotsEl = root.querySelector("#scrims-queue-slots");
     if (queueSection) {
       queueSection.classList.toggle("scrims-glass--queue-live", matchLive);
@@ -1275,6 +1291,11 @@
       signedIn && !matchLive && !userQueued && !lobbyContext
     );
     const showSignIn = Boolean(!signedIn && !matchLive);
+    const accountBanned = signedIn && discordAccountBanned();
+    if (banNotice) {
+      banNotice.classList.toggle("hidden", !accountBanned);
+      banNotice.hidden = !accountBanned;
+    }
 
     if (signInBtn) {
       signInBtn.classList.toggle("hidden", !showSignIn);
@@ -1352,8 +1373,12 @@
       endMatchBtn.classList.toggle("hidden", !showEnd);
       endMatchBtn.hidden = !showEnd;
       endMatchBtn.disabled = !showEnd || ending;
-      endMatchBtn.removeAttribute("title");
       setCtaPending(endMatchBtn, ending, "End match");
+    }
+    for (const button of [createBtn, joinPlayerBtn, joinAdminBtn, cancelLobbyBtn, leaveBtn, startMatchBtn, endMatchBtn]) {
+      if (!button) continue;
+      if (accountBanned) button.title = DISCORD_BAN_MESSAGE;
+      else if (button.title === DISCORD_BAN_MESSAGE) button.removeAttribute("title");
     }
 
     if (slotsEl) {
@@ -1585,6 +1610,10 @@
       scrimsToast("Sign in with Discord first.");
       return;
     }
+    if (discordAccountBanned()) {
+      tellDiscordBanned();
+      return;
+    }
     if (!apiBase()) return;
     if (lobbyRequestInFlight) return;
     lobbyRequestInFlight = true;
@@ -1652,6 +1681,8 @@
       } else if (code === "lobby_not_found") {
         scrimsToast("Lobby not found — This invite link is invalid or expired.");
         setLobbyInUrl("");
+      } else if (code === "banned") {
+        tellDiscordBanned();
       } else if (err.status === 401) {
         window.pushCafeNotification?.({ title: "Sign in required", body: "Sign in with Discord first." });
       } else if (err.code === "timeout") {
@@ -1665,6 +1696,10 @@
   }
 
   function requireDiscordSignIn() {
+    if (discordAccountBanned()) {
+      tellDiscordBanned();
+      return false;
+    }
     if (getDiscordUser()) return true;
     scrimsToast("Sign in with Discord first.");
     handleSignInClick();

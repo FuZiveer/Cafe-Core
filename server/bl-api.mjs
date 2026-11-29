@@ -1,4 +1,4 @@
-import { applyCors, getSessionUser, sendJson } from "./discord-auth.mjs";
+import { applyCors, getSessionUser, isBannedDiscordUser, sendJson } from "./discord-auth.mjs";
 import { readScrimRecord, writeScrimRecord } from "./bl-scrim-store.mjs";
 import { usesUpstashRedis } from "./upstash-redis.mjs";
 import { broadcastScrimRecord } from "./bl-scrim-ws.mjs";
@@ -46,6 +46,10 @@ export async function handleBlApiRequest(req, res, url, cfg) {
     const user = getSessionUser(req);
     if (!user) {
       sendJson(res, 401, { error: "sign_in_required" });
+      return true;
+    }
+    if (isBannedDiscordUser(user)) {
+      sendJson(res, 403, { error: "banned" });
       return true;
     }
     if (!canEditScrim(user)) {

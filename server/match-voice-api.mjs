@@ -1,4 +1,4 @@
-import { applyCors, getSessionUser, sendJson } from "./discord-auth.mjs";
+import { applyCors, getSessionUser, isBannedDiscordUser, sendJson } from "./discord-auth.mjs";
 import { matchVoiceApiSecret } from "./secret-env.mjs";
 import {
   createMatchVoiceChannels,
@@ -29,6 +29,7 @@ function authorized(req) {
   const header = req.headers["x-match-voice-secret"];
   if (secret && header === secret) return { ok: true, via: "secret" };
   const user = getSessionUser(req);
+  if (user && isBannedDiscordUser(user)) return { ok: false, banned: true };
   if (user) return { ok: true, via: "session", user };
   return { ok: false };
 }
@@ -49,7 +50,7 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
     applyCors(req, res, cfg);
     const auth = authorized(req);
     if (!auth.ok) {
-      sendJson(res, 401, { error: "sign_in_required" });
+      sendJson(res, auth.banned ? 403 : 401, { error: auth.banned ? "banned" : "sign_in_required" });
       return true;
     }
     if (!isMatchBotConfigured()) {
@@ -87,7 +88,7 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
     applyCors(req, res, cfg);
     const auth = authorized(req);
     if (!auth.ok) {
-      sendJson(res, 401, { error: "sign_in_required" });
+      sendJson(res, auth.banned ? 403 : 401, { error: auth.banned ? "banned" : "sign_in_required" });
       return true;
     }
     if (!isMatchBotConfigured()) {
