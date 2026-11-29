@@ -49,7 +49,6 @@ function roleMatchesTeamConfig(roleName, cfg) {
   return name.toUpperCase().startsWith(prefix);
 }
 
-/** Label for UI / voice channels — strips configured prefix (default TEAM). */
 export function teamDisplayName(roleName, cfg = getMatchBotConfig()) {
   const name = String(roleName || "").trim();
   if (!name) return "";
@@ -259,7 +258,6 @@ export async function startDiscordMatchBot() {
 
   botStartPromise = (async () => {
     const c = new Client({
-      // Guilds only — member roles are loaded via REST (guild.members.fetch), no privileged intents.
       intents: [GatewayIntentBits.Guilds]
     });
     client = c;

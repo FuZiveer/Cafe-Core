@@ -7620,7 +7620,6 @@ html.reduce-motion .keyboard-checker-key {
   flex: none;
   width: 1cap;
   height: 1cap;
-  /* Uppercase glyphs sit above the em-box center; shift onto that midline. */
   transform: translateY(-0.06em);
 }
 #page-scrims .scrims-hub-stack .scrims-live-icon::after {

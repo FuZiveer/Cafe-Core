@@ -1,8 +1,3 @@
-/**
- * Single place for sensitive environment variables (server-only).
- * Never log these values or return them from HTTP APIs.
- */
-
 function read(name) {
   return String(process.env[name] ?? "").trim();
 }

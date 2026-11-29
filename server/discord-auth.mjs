@@ -322,7 +322,7 @@ function discordAvatarUrl(user) {
   const index = Number((BigInt(user.id) >> 22n) % 6n);
   return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
-const BANNED_DISCORD_USERNAMES = new Set(["1mj4ck"]);
+const BANNED_DISCORD_USERNAMES = new Set([]);
 export function isBannedDiscordUser(user) {
   if (!user) return false;
   const names = [user.username, user.globalName, user.global_name, user.displayName];

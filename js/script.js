@@ -58,7 +58,7 @@ const topBarLabels = coreFreeze({
   more: "More"
 });
 let activeFlyoutType = null;
-let navFlags = { scrims: true, mouseCompare: false };
+let navFlags = { scrims: false, mouseCompare: false };
 let activeFlyoutParentBtn = null;
 let flyoutTitleAnimToken = 0;
 let flyoutContentAnimToken = 0;
@@ -954,11 +954,12 @@ function isCafeNavAdmin() {
   return String(user?.username || "").trim().toLowerCase() === "fuziveer";
 }
 function navItemLockedForPublic(itemId) {
-  if (itemId === "mm-scrims") return navFlags.scrims !== true;
+  if (itemId === "mm-scrims") return true;
   if (itemId === "tool-mouse-compare") return navFlags.mouseCompare !== true;
   return false;
 }
 function flyoutNavDisabledReason(itemId) {
+  if (itemId === "mm-scrims") return "soon";
   if (navItemLockedForPublic(itemId) && !isCafeNavAdmin()) return "soon";
   if (itemId === "mm-looking-for-team") return "soon";
   if (itemId === "tool-apps") return "soon";
@@ -975,7 +976,7 @@ function isFlyoutItemNavDisabled(itemId) {
   return flyoutNavDisabledReason(itemId) != null;
 }
 function isMainPageNavDisabled(pageKey) {
-  if (pageKey === "scrims" && navFlags.scrims !== true && !isCafeNavAdmin()) return true;
+  if (pageKey === "scrims") return true;
   if (pageKey === "apps") return true;
   if (pageKey === "lineups" && !TIPS_AND_TRICKS_PAGE_ENABLED) return true;
   if (pageKey === "aim-trainer" && isAimTrainerMobileBlocked()) return true;
@@ -7160,7 +7161,7 @@ function navFlagsApiUrl() {
 }
 function applyNavFlags(next) {
   navFlags = {
-    scrims: next?.scrims === true,
+    scrims: false,
     mouseCompare: next?.mouseCompare === true
   };
   syncAdminSettingsAccess();

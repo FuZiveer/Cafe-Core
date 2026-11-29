@@ -60,7 +60,6 @@ async function touchLobbyRevision(lobbyId, version) {
   }
 }
 
-/** Fan out lobby state to local WS clients on every instance (Render multi-instance safe). */
 export function broadcastScrimLobby(lobbyId, queue) {
   const id = normalizeLobbyId(lobbyId);
   if (!id) return;
@@ -102,11 +101,6 @@ export function startScrimLobbyRedisFanout() {
     void fanoutScrimsLobbyTick();
   }, ms);
   if (typeof fanoutTimer.unref === "function") fanoutTimer.unref();
-}
-
-/** @deprecated use broadcastScrimLobby */
-export function broadcastScrimQueue(queue) {
-  if (queue?.lobbyId) broadcastScrimLobby(queue.lobbyId, queue);
 }
 
 const wss = new WebSocketServer({ noServer: true });

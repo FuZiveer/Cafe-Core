@@ -1520,6 +1520,14 @@
       stopLobbyStatePoll();
       return;
     }
+    if (
+      queueWs &&
+      queueWsLobbyId === lobby &&
+      queueWs.readyState === WebSocket.OPEN
+    ) {
+      stopLobbyStatePoll();
+      return;
+    }
     if (queuePollTimer != null) return;
     queuePollTimer = window.setInterval(() => {
       if (!root) return;

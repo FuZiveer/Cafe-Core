@@ -88,12 +88,6 @@
     });
   }
 
-  /**
-   * @param {HTMLElement} container — usually `.bl-scrim-counter-num`
-   * @param {number} value
-   * @param {number|null|undefined} previousValue
-   * @param {{ minimumIntegerDigits?: number }} [options]
-   */
   function paintAnimatedNumber(container, value, previousValue, options = {}) {
     const minDigits = Math.max(0, Math.round(Number(options.minimumIntegerDigits) || 0));
     const num = Math.max(0, Math.round(Number(value) || 0));

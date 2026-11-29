@@ -590,7 +590,6 @@ export async function listLiveActiveMatches() {
   return matches;
 }
 
-/** Clears stale live match state (player roster + force flag). Keeps lobby + admin slots. */
 export async function purgeAllScrimsMatchStateOnBoot() {
   const queues = await listAllLobbies();
   const cleared = [];
