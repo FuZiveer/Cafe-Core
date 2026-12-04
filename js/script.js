@@ -918,10 +918,12 @@ function initHomeFeatureCardTilt() {
     }
   bindHomeFeatureCardTiltLifecycle();
 }
-const LEGAL_ACCORDION_MOTION_MS = 300;
 const HOME_HUB_ACCORDION_SCROLL_DURATION_MS = 520;
-function legalAccordionMotionTimeoutMs(extraMs = 0) {
-  return motionTimeoutMs(LEGAL_ACCORDION_MOTION_MS + extraMs);
+function legalAccordionMotionMs(_section) {
+  return MOTION_MS;
+}
+function legalAccordionMotionTimeoutMsFor(_section, extraMs = 0) {
+  return motionTimeoutMs(MOTION_MS + extraMs);
 }
 let homeHubAccordionScrollToken = 0;
 let activeHomeHubAccordionScroll = null;
@@ -1128,7 +1130,7 @@ function scheduleHomeHubAccordionResizeAlign(section) {
   homeHubAccordionResizeObserver.observe(section);
   section._homeHubResizeAlignTimer = setTimeout(() => {
     disconnectHomeHubAccordionResizeObserver(section);
-  }, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS * 3 + 160));
+  }, legalAccordionMotionTimeoutMsFor(section, legalAccordionMotionMs(section) * 3 + 160));
 }
 function alignLegalAccordionInView(section) {
   if (section?._legalAccordionAutoScrollCancelled) return;
@@ -1153,9 +1155,10 @@ function revealLegalAccordionInView(section) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => queueLegalAccordionAlignTimer(section, sync, 0));
   });
-  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(40));
-  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS + 80));
-  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS * 2 + 120));
+  const motionMs = legalAccordionMotionMs(section);
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMsFor(section, 40));
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMsFor(section, motionMs + 80));
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMsFor(section, motionMs * 2 + 120));
 }
 function clearHomeHubAccordionOverflowReveal(section) {
   if (!section) return;
@@ -1214,7 +1217,7 @@ function scheduleLegalAccordionOpen(section) {
     settle();
   };
   panel.addEventListener("transitionend", onTransitionEnd);
-  fallbackTimer = setTimeout(settle, legalAccordionMotionTimeoutMs(48));
+  fallbackTimer = setTimeout(settle, legalAccordionMotionTimeoutMsFor(section, 48));
 }
 function bindLegalAccordions(container, { openOnSectionClick = true, onPanelOpen } = {}) {
   if (!container || container.dataset.legalAccordionsBound === "1") return;

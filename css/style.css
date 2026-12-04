@@ -3114,7 +3114,6 @@ html.reduce-motion #bl-roster-player-modal-reload i.bl-roster-modal-reload-icon-
 }
 .legal-page .about-section.legal-accordion,
 .home-hub-accordions .about-section.legal-accordion {
-  --legal-accordion-motion-duration: 300ms;
   --legal-accordion-chamfer: 1.25rem;
   --ui-chamfer-cut: var(--legal-accordion-chamfer);
   --legal-accordion-border: var(--ui-border-color);
@@ -3126,6 +3125,10 @@ html.reduce-motion #bl-roster-player-modal-reload i.bl-roster-modal-reload-icon-
   border-radius: 0 var(--radius-ui) 0 var(--radius-ui);
   clip-path: var(--ui-chamfer-clip);
   transition: background-color var(--motion-duration) var(--motion-ease);
+}
+.legal-page .about-section.legal-accordion,
+.home-hub-accordions .about-section.legal-accordion {
+  --legal-accordion-motion-duration: var(--motion-duration);
 }
 .legal-page .about-section.legal-accordion::after,
 .home-hub-accordions .about-section.legal-accordion::after {
