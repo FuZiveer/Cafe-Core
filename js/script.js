@@ -46,8 +46,18 @@ const flyoutData = coreFreeze({
         ]
     }
 });
+function isMouseCompareNavEnabled() {
+  return navFlags.mouseCompare === true;
+}
+function isFlyoutNavItemHidden(_itemId) {
+  return false;
+}
 function flyoutItemsForMenu(type) {
-  return flyoutData[type]?.items || [];
+  return (flyoutData[type]?.items || []).filter((item) => {
+    if (item.type === "divider") return true;
+    if (!item.id) return true;
+    return !isFlyoutNavItemHidden(item.id);
+  });
 }
 const topBarLabels = coreFreeze({
   home: "Home",
@@ -690,7 +700,37 @@ function destroyHomeFeatureCardTilt() {
     if (card.vanillaTilt && typeof card.vanillaTilt.destroy === "function") {
             card.vanillaTilt.destroy();
         }
+    delete card.dataset.homeTiltInit;
     });
+}
+const homeFeatureCardTiltOptions = {
+  max: 11,
+  speed: MOTION_MS,
+  easing: MOTION_EASE,
+  perspective: 680,
+  scale: 1.02,
+  transition: true,
+  reset: true,
+  glare: true,
+  "max-glare": 0.28,
+  gyroscope: false
+};
+function ensureHomeFeatureCardTilt(cards) {
+  if (isReducedMotionEnabled() || typeof window.VanillaTilt === "undefined") return;
+  cards.forEach((card) => {
+    if (!card || card.dataset.homeTiltInit === "1") return;
+    window.VanillaTilt.init(card, homeFeatureCardTiltOptions);
+    card.dataset.homeTiltInit = "1";
+  });
+}
+function warmHomeFeatureCardLayout(root) {
+  if (!root) return;
+  root.querySelectorAll(".home-feature-card").forEach((card) => {
+    void card.offsetWidth;
+    card.querySelectorAll(".home-feature-card-bg").forEach((bg) => {
+      void bg.offsetWidth;
+    });
+  });
 }
 function resetHomeFeatureCardTiltIdle() {
   if (document.body.classList.contains("settings-modal-open")) return;
@@ -740,6 +780,67 @@ async function preloadHomeHeroMarqueeImages(track) {
     Promise.all(imgs.map((img) => decodeImageWithTimeout(img))),
     new Promise((resolve) => setTimeout(resolve, IMAGE_PRELOAD_TIMEOUT_MS + 200))
   ]);
+}
+function backgroundImageUrl(value) {
+  if (!value || value === "none") return "";
+  const match = String(value).match(/url\(["']?([^"')]+)["']?\)/);
+  return match?.[1] ? match[1] : "";
+}
+function collectHomeFeatureCardImageUrls(root) {
+  const urls = new Set();
+  if (!root) return urls;
+  root.querySelectorAll(".home-feature-card-bg").forEach((el) => {
+    const fromInline = backgroundImageUrl(el.style?.backgroundImage);
+    if (fromInline) {
+      urls.add(fromInline);
+      return;
+    }
+    const fromAttr = backgroundImageUrl(el.getAttribute("style"));
+    if (fromAttr) urls.add(fromAttr);
+  });
+  return urls;
+}
+function preloadHomeFeatureCardImages(root) {
+  if (!root) return Promise.resolve();
+  if (root.dataset.homeCardImagesPreloaded === "1") return Promise.resolve();
+  const urls = collectHomeFeatureCardImageUrls(root);
+  if (!urls.size) {
+    root.dataset.homeCardImagesPreloaded = "1";
+    return Promise.resolve();
+  }
+  const preloadOne = (src) =>
+    new Promise((resolve) => {
+      const img = new Image();
+      const done = () => resolve();
+      img.onload = () => {
+        decodeImageWithTimeout(img).finally(done);
+      };
+      img.onerror = done;
+      img.src = src;
+      setTimeout(done, IMAGE_PRELOAD_TIMEOUT_MS);
+    });
+  return Promise.race([
+    Promise.all([...urls].map((src) => preloadOne(src))),
+    new Promise((resolve) => setTimeout(resolve, IMAGE_PRELOAD_TIMEOUT_MS * urls.size + 400))
+  ]).then(() => {
+    root.dataset.homeCardImagesPreloaded = "1";
+    warmHomeFeatureCardLayout(root);
+  });
+}
+function onHomeHubAccordionPanelOpen(panel) {
+  if (!panel) return;
+  const cards = [...panel.querySelectorAll(".home-feature-card")];
+  if (!cards.length) return;
+  void ensureVanillaTiltScript()
+    .then(() => {
+      ensureHomeFeatureCardTilt(cards);
+      requestAnimationFrame(() => {
+        cards.forEach((card) => {
+          card.vanillaTilt?.resetToIdle?.({ immediate: true });
+        });
+      });
+    })
+    .catch(() => {});
 }
 function setupHomeHeroMarqueeTrack(track) {
   const marquee = track.closest(".home-hero-marquee");
@@ -803,43 +904,345 @@ function ensureVanillaTiltScript() {
 }
 function initHomeFeatureCardTilt() {
   const root = document.getElementById("page-default");
-    if (root) initHomeHeroMarquees(root);
+    if (root) {
+      initHomeHeroMarquees(root);
+      initHomeToolsAccordions(root);
+      void ensureVanillaTiltScript();
+      void preloadHomeFeatureCardImages(root)
+        .then(() => ensureVanillaTiltScript())
+        .then(() => {
+          if (!root || isReducedMotionEnabled() || typeof window.VanillaTilt === "undefined") return;
+          ensureHomeFeatureCardTilt(root.querySelectorAll(".home-feature-card"));
+        })
+        .catch(() => {});
+    }
   bindHomeFeatureCardTiltLifecycle();
-    void ensureVanillaTiltScript().then(() => {
-    if (typeof window.VanillaTilt === "undefined") return;
-        if (!root) return;
-        if (isReducedMotionEnabled()) {
-            destroyHomeFeatureCardTilt();
-            return;
-        }
-    destroyHomeFeatureCardTilt();
-    const cards = root.querySelectorAll(".home-feature-card");
-        window.VanillaTilt.init(cards, {
-            max: 5,
-            speed: MOTION_MS,
-            easing: MOTION_EASE,
-            perspective: 900,
-            scale: 1,
-            transition: true,
-            reset: true,
-            glare: true,
-      "max-glare": 0.2,
-      gyroscope: false
-    });
-  }).catch(() => {
+}
+const LEGAL_ACCORDION_MOTION_MS = 300;
+const HOME_HUB_ACCORDION_SCROLL_DURATION_MS = 520;
+function legalAccordionMotionTimeoutMs(extraMs = 0) {
+  return motionTimeoutMs(LEGAL_ACCORDION_MOTION_MS + extraMs);
+}
+let homeHubAccordionScrollToken = 0;
+let activeHomeHubAccordionScroll = null;
+let legalAccordionAutoScrollSession = null;
+function cancelHomeHubAccordionScroll() {
+  homeHubAccordionScrollToken += 1;
+  if (!activeHomeHubAccordionScroll) return;
+  const { host, previousScrollBehavior } = activeHomeHubAccordionScroll;
+  host.style.scrollBehavior = previousScrollBehavior;
+  activeHomeHubAccordionScroll = null;
+}
+function cancelLegalAccordionAutoScrollAssist() {
+  homeHubAccordionScrollToken += 1;
+  cancelHomeHubAccordionScroll();
+  const session = legalAccordionAutoScrollSession;
+  legalAccordionAutoScrollSession = null;
+  if (!session) return;
+  session.timers.forEach((timerId) => clearTimeout(timerId));
+  if (session.section) {
+    session.section._legalAccordionAutoScrollCancelled = true;
+    disconnectHomeHubAccordionResizeObserver(session.section);
+  }
+}
+function beginLegalAccordionAutoScrollSession(section) {
+  cancelLegalAccordionAutoScrollAssist();
+  delete section._legalAccordionAutoScrollCancelled;
+  legalAccordionAutoScrollSession = { section, timers: [] };
+}
+function queueLegalAccordionAlignTimer(section, fn, delayMs = 0) {
+  if (!section || section._legalAccordionAutoScrollCancelled) return;
+  if (legalAccordionAutoScrollSession?.section !== section) return;
+  const timerId = setTimeout(() => {
+    if (section._legalAccordionAutoScrollCancelled) return;
+    if (legalAccordionAutoScrollSession?.section !== section) return;
+    fn();
+  }, delayMs);
+  legalAccordionAutoScrollSession.timers.push(timerId);
+}
+function isLegalAccordionAutoScrollSection(section) {
+  return !!(
+    section?.closest(".home-hub-accordions") || section?.closest(".legal-page")
+  );
+}
+function clearLegalAccordionScrollState(section) {
+  if (!section) return;
+  if (legalAccordionAutoScrollSession?.section === section) {
+    cancelLegalAccordionAutoScrollAssist();
+  } else {
+    cancelHomeHubAccordionScroll();
+    disconnectHomeHubAccordionResizeObserver(section);
+  }
+  delete section._legalAccordionAutoScrollCancelled;
+  delete section.dataset.homeHubOpenedAtBottom;
+}
+function ensureHomeHubAccordionScrollCancelListeners() {
+  if (window.__cafeLegalAccordionScrollBound) return;
+  const host = getMainContentScrollHost();
+  if (!host) return;
+  window.__cafeLegalAccordionScrollBound = true;
+  const onUserScrollIntent = () => {
+    if (!legalAccordionAutoScrollSession && !activeHomeHubAccordionScroll) return;
+    cancelLegalAccordionAutoScrollAssist();
+  };
+  host.addEventListener("wheel", onUserScrollIntent, { passive: true });
+  host.addEventListener("touchstart", onUserScrollIntent, { passive: true });
+  host.addEventListener("touchmove", onUserScrollIntent, { passive: true });
+  host.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    onUserScrollIntent();
+  }, { passive: true });
+  host.addEventListener("keydown", (event) => {
+    if (
+      event.key === "ArrowUp" ||
+      event.key === "ArrowDown" ||
+      event.key === "PageUp" ||
+      event.key === "PageDown" ||
+      event.key === "Home" ||
+      event.key === "End" ||
+      event.key === " "
+    ) {
+      onUserScrollIntent();
+    }
   });
 }
-function initLegalPageAccordions(pageRoot) {
-  const legalPage = pageRoot?.querySelector(".legal-page");
-  if (!legalPage || legalPage.dataset.legalAccordionsBound === "1") return;
-  legalPage.dataset.legalAccordionsBound = "1";
+function isMainContentScrolledToBottom(host, thresholdPx = 16) {
+  if (!host) return false;
+  const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight);
+  return host.scrollTop >= maxScroll - thresholdPx;
+}
+function computeHomeHubAccordionTargetScrollTop(section, { preferSectionTop = false } = {}) {
+  const host = getMainContentScrollHost();
+  if (!host || !section) return null;
+  const padTop = 20;
+  const padBottom = 36;
+  const scrollTop = host.scrollTop;
+  const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight);
+  const viewHeight = host.clientHeight;
+  const hostRect = host.getBoundingClientRect();
+  const sectionRect = section.getBoundingClientRect();
+  const sectionHeight = Math.max(sectionRect.height, section.offsetHeight || 0);
+  const sectionTop = scrollTop + (sectionRect.top - hostRect.top);
+  const sectionBottom = sectionTop + sectionHeight;
+  const minScrollForTop = sectionTop - padTop;
+  const minScrollForBottom = sectionBottom - viewHeight + padBottom;
+  let target = scrollTop;
+  const fitsInView = sectionHeight + padTop + padBottom <= viewHeight;
+  const bottomOverflow = sectionRect.bottom > hostRect.bottom - padBottom;
+  const topOverflow = sectionRect.top < hostRect.top + padTop;
+  if (preferSectionTop || !fitsInView) {
+    target = minScrollForTop;
+  } else if (topOverflow && bottomOverflow) {
+    target = minScrollForTop;
+  } else if (bottomOverflow) {
+    target = minScrollForBottom;
+  } else if (topOverflow) {
+    target = minScrollForTop;
+  }
+  if (target > maxScroll) {
+    target = Math.max(minScrollForTop, maxScroll);
+  }
+  return Math.max(0, Math.min(maxScroll, Math.round(target)));
+}
+function smoothScrollMainContentTo(targetScrollTop) {
+  const host = getMainContentScrollHost();
+  if (!host || targetScrollTop == null) return;
+  const maxTop = Math.max(0, host.scrollHeight - host.clientHeight);
+  const target = Math.max(0, Math.min(maxTop, Math.round(targetScrollTop)));
+  const start = host.scrollTop;
+  const delta = target - start;
+  if (Math.abs(delta) < 6) return;
+  if (
+    activeHomeHubAccordionScroll &&
+    activeHomeHubAccordionScroll.targetScrollTop === target &&
+    Math.abs(activeHomeHubAccordionScroll.host.scrollTop - start) < 6
+  ) {
+    return;
+  }
+  cancelHomeHubAccordionScroll();
+  cancelActiveScrollToTop();
+  homeHubAccordionScrollToken += 1;
+  const token = homeHubAccordionScrollToken;
+  if (isReducedMotionEnabled()) {
+    host.scrollTop = target;
+    return;
+  }
+  const previousScrollBehavior = host.style.scrollBehavior;
+  host.style.scrollBehavior = "auto";
+  activeHomeHubAccordionScroll = {
+    host,
+    token,
+    previousScrollBehavior,
+    lastTop: start,
+    targetScrollTop: target
+  };
+  const t0 = performance.now();
+  function easeOutCubic(t) {
+    return 1 - (1 - t) ** 3;
+  }
+  function step(now) {
+    if (token !== homeHubAccordionScrollToken) {
+      host.style.scrollBehavior = previousScrollBehavior;
+      if (activeHomeHubAccordionScroll?.token === token) activeHomeHubAccordionScroll = null;
+      return;
+    }
+    const t = Math.min(1, (now - t0) / HOME_HUB_ACCORDION_SCROLL_DURATION_MS);
+    const nextTop = Math.round(start + delta * easeOutCubic(t));
+    host.scrollTop = nextTop;
+    if (activeHomeHubAccordionScroll?.token === token) {
+      activeHomeHubAccordionScroll.lastTop = nextTop;
+    }
+    if (t < 1) requestAnimationFrame(step);
+    else {
+      host.style.scrollBehavior = previousScrollBehavior;
+      if (activeHomeHubAccordionScroll?.token === token) activeHomeHubAccordionScroll = null;
+    }
+  }
+  requestAnimationFrame(step);
+}
+let homeHubAccordionResizeObserver = null;
+function disconnectHomeHubAccordionResizeObserver(section) {
+  if (!section?._homeHubResizeObserved) return;
+  section._homeHubResizeObserved = false;
+  if (homeHubAccordionResizeObserver) {
+    homeHubAccordionResizeObserver.disconnect();
+    homeHubAccordionResizeObserver = null;
+  }
+  if (section._homeHubResizeAlignTimer) {
+    clearTimeout(section._homeHubResizeAlignTimer);
+    delete section._homeHubResizeAlignTimer;
+  }
+}
+function scheduleHomeHubAccordionResizeAlign(section) {
+  if (!isLegalAccordionAutoScrollSection(section)) return;
+  disconnectHomeHubAccordionResizeObserver(section);
+  section._homeHubResizeObserved = true;
+  if (typeof ResizeObserver === "undefined") return;
+  let resizeRaf = 0;
+  homeHubAccordionResizeObserver = new ResizeObserver(() => {
+    if (!section.classList.contains("is-open")) return;
+    if (section._legalAccordionAutoScrollCancelled) return;
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => alignLegalAccordionInView(section));
+  });
+  homeHubAccordionResizeObserver.observe(section);
+  section._homeHubResizeAlignTimer = setTimeout(() => {
+    disconnectHomeHubAccordionResizeObserver(section);
+  }, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS * 3 + 160));
+}
+function alignLegalAccordionInView(section) {
+  if (section?._legalAccordionAutoScrollCancelled) return;
+  if (!isLegalAccordionAutoScrollSection(section) || !section.classList.contains("is-open")) return;
+  const host = getMainContentScrollHost();
+  if (!host) return;
+  const preferSectionTop = section.dataset.homeHubOpenedAtBottom === "1";
+  const target = computeHomeHubAccordionTargetScrollTop(section, { preferSectionTop });
+  if (target == null) return;
+  if (section._legalAccordionAutoScrollCancelled) return;
+  if (preferSectionTop && Math.abs(host.scrollTop - target) > 6) {
+    host.scrollTop = target;
+  }
+  if (section._legalAccordionAutoScrollCancelled) return;
+  smoothScrollMainContentTo(target);
+}
+function revealLegalAccordionInView(section) {
+  if (!isLegalAccordionAutoScrollSection(section)) return;
+  beginLegalAccordionAutoScrollSession(section);
+  scheduleHomeHubAccordionResizeAlign(section);
+  const sync = () => alignLegalAccordionInView(section);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => queueLegalAccordionAlignTimer(section, sync, 0));
+  });
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(40));
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS + 80));
+  queueLegalAccordionAlignTimer(section, sync, legalAccordionMotionTimeoutMs(LEGAL_ACCORDION_MOTION_MS * 2 + 120));
+}
+function clearHomeHubAccordionOverflowReveal(section) {
+  if (!section) return;
+  clearLegalAccordionScrollState(section);
+  const panel = section.querySelector(".legal-accordion-panel");
+  panel?._homeHubOverflowRevealCancel?.();
+  delete panel?._homeHubOverflowRevealCancel;
+  section.classList.remove("home-hub-accordion--reveal-overflow");
+  panel?.classList.remove("home-hub-accordion-panel--reveal-overflow");
+  panel?.querySelector(".legal-accordion-body")?.classList.remove("home-hub-accordion-body--reveal-overflow");
+}
+function applyHomeHubAccordionOverflowReveal(section) {
+  if (!section?.closest(".home-hub-accordions")) return;
+  const panel = section.querySelector(".legal-accordion-panel");
+  const body = panel?.querySelector(".legal-accordion-body");
+  if (!panel || !body) return;
+  section.classList.add("home-hub-accordion--reveal-overflow");
+  panel.classList.add("home-hub-accordion-panel--reveal-overflow");
+  body.classList.add("home-hub-accordion-body--reveal-overflow");
+}
+function scheduleLegalAccordionOpen(section) {
+  const panel = section.querySelector(".legal-accordion-panel");
+  if (!panel) return;
+  const isHomeHub = !!section.closest(".home-hub-accordions");
+  const isLegalPage = !!section.closest(".legal-page");
+  if (!isHomeHub && !isLegalPage) return;
+  if (isHomeHub) {
+    clearHomeHubAccordionOverflowReveal(section);
+  } else {
+    clearLegalAccordionScrollState(section);
+  }
+  if (isReducedMotionEnabled()) {
+    if (isHomeHub) applyHomeHubAccordionOverflowReveal(section);
+    revealLegalAccordionInView(section);
+    return;
+  }
+  let settled = false;
+  let fallbackTimer = 0;
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    panel.removeEventListener("transitionend", onTransitionEnd);
+    clearTimeout(fallbackTimer);
+    delete panel._homeHubOverflowRevealCancel;
+  };
+  panel._homeHubOverflowRevealCancel = cancel;
+  const settle = () => {
+    cancel();
+    if (section.classList.contains("is-open")) {
+      if (isHomeHub) applyHomeHubAccordionOverflowReveal(section);
+      revealLegalAccordionInView(section);
+    }
+  };
+  const onTransitionEnd = (event) => {
+    if (event.target !== panel || event.propertyName !== "grid-template-rows") return;
+    settle();
+  };
+  panel.addEventListener("transitionend", onTransitionEnd);
+  fallbackTimer = setTimeout(settle, legalAccordionMotionTimeoutMs(48));
+}
+function bindLegalAccordions(container, { openOnSectionClick = true, onPanelOpen } = {}) {
+  if (!container || container.dataset.legalAccordionsBound === "1") return;
+  container.dataset.legalAccordionsBound = "1";
   const setLegalAccordionOpen = (section, trigger, panel, open) => {
     trigger.setAttribute("aria-expanded", open ? "true" : "false");
     section?.classList.toggle("is-open", open);
     if (!panel) return;
     panel.setAttribute("aria-hidden", open ? "false" : "true");
-    if (open) panel.removeAttribute("inert");
-    else panel.setAttribute("inert", "");
+    if (open) {
+      if (section.closest(".home-hub-accordions")) {
+        clearHomeHubAccordionOverflowReveal(section);
+      } else {
+        clearLegalAccordionScrollState(section);
+      }
+      if (isLegalAccordionAutoScrollSection(section)) {
+        const host = getMainContentScrollHost();
+        if (isMainContentScrolledToBottom(host)) {
+          section.dataset.homeHubOpenedAtBottom = "1";
+        }
+      }
+      panel.removeAttribute("inert");
+      scheduleLegalAccordionOpen(section);
+      onPanelOpen?.(panel, section);
+    } else {
+      clearHomeHubAccordionOverflowReveal(section);
+      panel.setAttribute("inert", "");
+    }
   };
   const toggleLegalAccordion = (section) => {
     const trigger = section?.querySelector(".legal-accordion-trigger");
@@ -849,19 +1252,39 @@ function initLegalPageAccordions(pageRoot) {
     const nextExpanded = trigger.getAttribute("aria-expanded") !== "true";
     setLegalAccordionOpen(section, trigger, panel, nextExpanded);
   };
-  legalPage.querySelectorAll(".legal-accordion").forEach((section) => {
+  container.querySelectorAll(".legal-accordion").forEach((section) => {
     const trigger = section.querySelector(".legal-accordion-trigger");
     const panelId = trigger?.getAttribute("aria-controls");
     const panel = panelId ? document.getElementById(panelId) : null;
     if (trigger && panel) setLegalAccordionOpen(section, trigger, panel, false);
-    section.addEventListener("click", (event) => {
-      if (event.target.closest("a")) return;
-      toggleLegalAccordion(section);
-    });
+    if (openOnSectionClick) {
+      section.addEventListener("click", (event) => {
+        if (event.target.closest("a")) return;
+        if (event.target.closest(".home-feature-card")) return;
+        toggleLegalAccordion(section);
+      });
+    } else {
+      trigger?.addEventListener("click", () => {
+        toggleLegalAccordion(section);
+      });
+    }
     trigger?.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       toggleLegalAccordion(section);
+    });
+  });
+}
+function initLegalPageAccordions(pageRoot) {
+  ensureHomeHubAccordionScrollCancelListeners();
+  bindLegalAccordions(pageRoot?.querySelector(".legal-page"), { openOnSectionClick: true });
+}
+function initHomeToolsAccordions(pageRoot) {
+  ensureHomeHubAccordionScrollCancelListeners();
+  pageRoot?.querySelectorAll(".home-hub-accordions").forEach((container) => {
+    bindLegalAccordions(container, {
+      openOnSectionClick: true,
+      onPanelOpen: onHomeHubAccordionPanelOpen
     });
   });
 }
@@ -955,11 +1378,11 @@ function isCafeNavAdmin() {
 }
 function navItemLockedForPublic(itemId) {
   if (itemId === "mm-scrims") return true;
-  if (itemId === "tool-mouse-compare") return navFlags.mouseCompare !== true;
   return false;
 }
 function flyoutNavDisabledReason(itemId) {
   if (itemId === "mm-scrims") return "soon";
+  if (itemId === "tool-mouse-compare" && !isMouseCompareNavEnabled()) return "soon";
   if (navItemLockedForPublic(itemId) && !isCafeNavAdmin()) return "soon";
   if (itemId === "mm-looking-for-team") return "soon";
   if (itemId === "tool-apps") return "soon";
@@ -1346,9 +1769,6 @@ function getBottleneckResolutionKey() {
 }
 function getBottleneckResolutionWeights(resolutionKey = "1080p") {
     return BottleneckModel.resolveWeights(resolutionKey);
-}
-function scaledBottleneckSeverity(absScoreDiff, limitSideWeight) {
-    return BottleneckModel.scaledSeverity(absScoreDiff, limitSideWeight);
 }
 function calculateBottleneck(cpuScore, gpuScore, resolutionKey = "1080p") {
     return BottleneckModel.compute(cpuScore, gpuScore, resolutionKey);
@@ -3280,7 +3700,12 @@ function filterToolPicklistOptions(root, query) {
     btn.classList.toggle("is-filtered-out", q.length > 0 && !toolPicklistOptionMatchesQuery(btn, q));
     });
     syncToolPicklistEmptyState(root, query);
-  if (root.classList.contains("is-open")) syncToolPicklistMenuLayout(root);
+  if (root.classList.contains("is-open")) {
+    syncToolPicklistMenuLayout(root);
+    const menu = getToolPicklistMenu(root);
+    snapToolPicklistMenuScroll(menu);
+    syncToolPicklistOptionHitTesting(menu, { force: true });
+  }
 }
 function syncToolPicklistInputDisplay(root) {
   const input = root.querySelector(".tool-picklist-input");
@@ -3316,11 +3741,72 @@ function revertToolPicklistIfAborted(root) {
     root._picklistEditing = false;
     if (root._picklistOnChange) root._picklistOnChange();
 }
+function getToolPicklistMenuScrollEl(menu) {
+  return menu?.querySelector(".tool-picklist-menu-viewport") || menu;
+}
+function ensureToolPicklistMenuViewport(menu) {
+  if (!menu) return null;
+  let viewport = menu.querySelector(".tool-picklist-menu-viewport");
+  if (viewport) return viewport;
+  viewport = document.createElement("div");
+  viewport.className = "tool-picklist-menu-viewport";
+  while (menu.firstChild) viewport.appendChild(menu.firstChild);
+  menu.appendChild(viewport);
+  return viewport;
+}
+function getToolPicklistVisibleSlots(menu) {
+  if (!menu) return 5;
+  const cached = menu.dataset.picklistVisibleSlots;
+  if (cached) return parseFloat(cached) || 5;
+  const slots = parseFloat(getComputedStyle(menu).getPropertyValue("--picklist-visible-count")) || 5;
+  menu.dataset.picklistVisibleSlots = String(slots);
+  return slots;
+}
 function getToolPicklistScrollStep(menu) {
-  const opt = menu.querySelector(".tool-picklist-option:not(.is-filtered-out)");
-    if (!opt) return 0;
-    const gapPx = parseFloat(getComputedStyle(menu).rowGap || getComputedStyle(menu).gap) || 0;
-    return opt.offsetHeight + gapPx;
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  const opt = scrollEl.querySelector(".tool-picklist-option:not(.is-filtered-out)");
+  if (!opt) return 0;
+  const gapPx = parseFloat(getComputedStyle(scrollEl).rowGap || getComputedStyle(scrollEl).gap) || 0;
+  return opt.offsetHeight + gapPx;
+}
+function snapToolPicklistMenuScroll(menu) {
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  const step = getToolPicklistScrollStep(menu);
+  if (!step) return;
+  const count = getToolPicklistVisibleOptionCount(menu);
+  const slots = getToolPicklistVisibleSlots(menu);
+  const maxScroll = Math.max(0, (count - slots) * step);
+  let target = Math.round(scrollEl.scrollTop / step) * step;
+  target = Math.max(0, Math.min(maxScroll, target));
+  if (Math.abs(scrollEl.scrollTop - target) > 0.5) scrollEl.scrollTop = target;
+}
+function resetToolPicklistMenuScrollPreview(menu) {
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  if (!scrollEl) return;
+  scrollEl.scrollTop = 0;
+  syncToolPicklistOptionHitTesting(menu);
+}
+function isToolPicklistOptionFullyVisible(menu, btn) {
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  const view = scrollEl.getBoundingClientRect();
+  const rect = btn.getBoundingClientRect();
+  const epsilon = 0.5;
+  return rect.top >= view.top - epsilon && rect.bottom <= view.bottom + epsilon;
+}
+function syncToolPicklistOptionHitTesting(menu, { force = false } = {}) {
+  if (!menu) return;
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  const scrollTop = scrollEl?.scrollTop ?? 0;
+  if (!force && menu._picklistHitTestScrollTop === scrollTop) return;
+  menu._picklistHitTestScrollTop = scrollTop;
+  menu.querySelectorAll(".tool-picklist-option").forEach((btn) => {
+    if (btn.classList.contains("is-filtered-out")) {
+      btn.style.pointerEvents = "";
+      return;
+    }
+    const enabled = isToolPicklistOptionFullyVisible(menu, btn);
+    btn.style.pointerEvents = enabled ? "" : "none";
+  });
 }
 function getToolPicklistOptions(root) {
     const menu = getToolPicklistMenu(root);
@@ -3344,6 +3830,8 @@ function setToolPicklistActive(root, menu, optionBtn, { scrollIntoView = false }
   optionBtn.classList.add("is-active");
     if (scrollIntoView) {
     optionBtn.scrollIntoView({ block: "nearest", behavior: scrollBehaviorOption() });
+    snapToolPicklistMenuScroll(menu);
+    syncToolPicklistOptionHitTesting(menu);
   }
 }
 function syncToolPicklistActiveHighlight(
@@ -3408,6 +3896,7 @@ function finalizeToolPicklistAfterClose(root) {
   }
   syncToolPicklistInputDisplay(root);
   filterToolPicklistOptions(root, "");
+  resetToolPicklistMenuScrollPreview(getToolPicklistMenu(root));
 }
 function commitToolPicklistOption(root, parts, optionBtn, onChange) {
     const part = parts.find((p) => p.id === optionBtn.dataset.value);
@@ -3416,7 +3905,6 @@ function commitToolPicklistOption(root, parts, optionBtn, onChange) {
   const input = root.querySelector(".tool-picklist-input");
   setToolPicklistCommitted(root, part);
   if (input) input.value = part ? part.name : "";
-  filterToolPicklistOptions(root, "");
     clearToolPicklistActive(root);
     closeAllToolPicklists();
     if (input) input.blur();
@@ -3425,18 +3913,38 @@ function commitToolPicklistOption(root, parts, optionBtn, onChange) {
 function bindToolPicklistMenuScroll(menu) {
   if (!menu || menu.dataset.picklistScrollBound === "1") return;
   menu.dataset.picklistScrollBound = "1";
-  menu.addEventListener("wheel", (event2) => {
-    const visibleSlots = parseFloat(getComputedStyle(menu).getPropertyValue("--picklist-visible-count")) || 5;
-        const count = getToolPicklistVisibleOptionCount(menu);
-        if (count <= visibleSlots) return;
-        const step = getToolPicklistScrollStep(menu);
-        if (!step) return;
-    event2.preventDefault();
-        const maxScroll = Math.max(0, (count - visibleSlots) * step);
-    const dir = event2.deltaY > 0 ? 1 : -1;
-        const next = Math.max(0, Math.min(maxScroll, menu.scrollTop + dir * step));
-    menu.scrollTo({ top: next, behavior: scrollBehaviorOption() });
-    }, { passive: false });
+  ensureToolPicklistMenuViewport(menu);
+  const scrollEl = getToolPicklistMenuScrollEl(menu);
+  let scrollSnapTimer = 0;
+  scrollEl.addEventListener(
+    "wheel",
+    (event2) => {
+      const visibleSlots = getToolPicklistVisibleSlots(menu);
+      const count = getToolPicklistVisibleOptionCount(menu);
+      if (count <= visibleSlots) return;
+      const step = getToolPicklistScrollStep(menu);
+      if (!step) return;
+      event2.preventDefault();
+      const maxScroll = Math.max(0, (count - visibleSlots) * step);
+      const dir = event2.deltaY > 0 ? 1 : -1;
+      const next = Math.max(0, Math.min(maxScroll, scrollEl.scrollTop + dir * step));
+      scrollEl.scrollTo({ top: next, behavior: scrollBehaviorOption() });
+      syncToolPicklistOptionHitTesting(menu);
+    },
+    { passive: false }
+  );
+  scrollEl.addEventListener(
+    "scroll",
+    () => {
+      syncToolPicklistOptionHitTesting(menu);
+      clearTimeout(scrollSnapTimer);
+      scrollSnapTimer = window.setTimeout(() => {
+        snapToolPicklistMenuScroll(menu);
+        syncToolPicklistOptionHitTesting(menu);
+      }, 80);
+    },
+    { passive: true }
+  );
 }
 function openToolPicklist(root) {
   window.closeNotificationDropdown?.();
@@ -3444,7 +3952,14 @@ function openToolPicklist(root) {
     const menu = getToolPicklistMenu(root);
     closeAllToolPicklists(root);
   root.classList.add("is-open");
-  const layout = () => syncToolPicklistMenuLayout(root);
+  const layout = () => {
+    syncToolPicklistMenuLayout(root);
+    if (menu) {
+      ensureToolPicklistMenuViewport(menu);
+      resetToolPicklistMenuScrollPreview(menu);
+      syncToolPicklistOptionHitTesting(menu, { force: true });
+    }
+  };
   runDropdownPanelOpenMotion(menu, layout, () => root.classList.contains("is-open"));
 }
 function closeAllToolPicklists(exceptRoot = null) {
@@ -3509,6 +4024,7 @@ function bindToolPicklistMenuOptions(root, parts, onChange) {
   menu.addEventListener("click", (event2) => {
     const btn = event2.target.closest(".tool-picklist-option");
     if (!btn || !menu.contains(btn) || btn.classList.contains("is-filtered-out")) return;
+    if (!isToolPicklistOptionFullyVisible(menu, btn)) return;
     event2.stopPropagation();
     const activeParts = root._picklistParts || parts;
     const activeOnChange = root._picklistOnChange || onChange;
@@ -3518,13 +4034,15 @@ function bindToolPicklistMenuOptions(root, parts, onChange) {
     const btn = event2.target.closest(".tool-picklist-option:not(.is-filtered-out)");
     if (!btn || !menu.contains(btn)) return;
     if (!root.classList.contains("is-open")) return;
+    if (!isToolPicklistOptionFullyVisible(menu, btn)) return;
             setToolPicklistActive(root, menu, btn);
     });
 }
 function renderToolPicklistMenu(root, parts, emptyMessage) {
     const menu = getToolPicklistMenu(root);
     if (!menu) return;
-    menu.innerHTML = parts.map((part) => {
+  const viewport = ensureToolPicklistMenuViewport(menu);
+  viewport.innerHTML = parts.map((part) => {
     const searchAttr = part.searchText ? ` data-search="${escapeHtmlAttr(part.searchText)}"` : "";
     const ariaLabel = part.ariaLabel ? ` aria-label="${escapeHtmlAttr(part.ariaLabel)}"` : "";
         const body = part.labelHtml != null ? part.labelHtml : part.name;
@@ -3538,9 +4056,11 @@ function renderToolPicklistMenu(root, parts, emptyMessage) {
   emptyEl.className = "tool-picklist-empty hidden";
   emptyEl.setAttribute("role", "status");
     emptyEl.textContent = emptyMessage;
-    menu.appendChild(emptyEl);
+    viewport.appendChild(emptyEl);
     bindToolPicklistMenuScroll(menu);
   syncToolPicklistEmptyState(root, "");
+  delete menu._picklistHitTestScrollTop;
+  syncToolPicklistOptionHitTesting(menu, { force: true });
 }
 function updateToolPicklistOptions(root, parts, selectedId) {
     if (!root) return;
@@ -3714,11 +4234,6 @@ function sanitizeToolNumericInput(raw, { allowDecimal = false } = {}) {
         }
     }
     return out;
-}
-function bindToolFieldLiveUpdate(input, handler) {
-    if (!input || !handler) return;
-  input.addEventListener("input", handler);
-  input.addEventListener("keyup", handler);
 }
 function bindNumericToolFieldLiveUpdate(input, handler, options = {}) {
     if (!input || !handler) return;
@@ -4338,8 +4853,7 @@ function renderReactionTimeHistoryChart(scores) {
   if (avg != null) {
     const ay = reactionTimeHistoryY(avg, axis.ymin, axis.ymax, pad.t, plotH);
     parts.push(
-      `<line x1="${pad.l}" y1="${ay.toFixed(2)}" x2="${pad.l + plotW}" y2="${ay.toFixed(2)}" stroke="#ff1e43" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.9"/>`,
-      `<text x="${(pad.l + plotW - 2).toFixed(2)}" y="${(ay - 4).toFixed(2)}" text-anchor="end" fill="#ff1e43" font-size="10" font-weight="600" font-family="inherit">AVG ${avg}</text>`
+      `<line x1="${pad.l}" y1="${ay.toFixed(2)}" x2="${pad.l + plotW}" y2="${ay.toFixed(2)}" stroke="#ff1e43" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.9"/>`
     );
   }
   points.forEach((p, i) => {
@@ -5459,10 +5973,6 @@ function syncToolResultCopyButton(resultElementId, buttonId) {
     buttonEl.disabled = !copyable;
     if (!copyable) setBrandCopyBtnCopied(buttonEl, false);
 }
-function syncToolResultCopyButtons() {
-  syncToolResultCopyButton("sens-result-value", "sens-result-copy-btn");
-  syncToolResultCopyButton("edpi-result-value", "edpi-result-copy-btn");
-}
 function copyToolResultValue(resultElementId, buttonEl) {
     if (!buttonEl || buttonEl.disabled) return;
     const resultEl = document.getElementById(resultElementId);
@@ -6550,6 +7060,7 @@ function updateScrollToTopButton() {
 }
 function smoothScrollElementToTop(el) {
   if (!el) return;
+  cancelHomeHubAccordionScroll();
   cancelActiveScrollToTop();
   scrollToTopAnimToken += 1;
   const animToken = scrollToTopAnimToken;
@@ -6600,6 +7111,218 @@ function scrollMainContentToTop() {
   const host = getMainContentScrollHost();
   if (!host) return;
   smoothScrollElementToTop(host);
+}
+const MAIN_CONTENT_EDGE_OVERSCROLL_MAX_PX = 14;
+const MAIN_CONTENT_EDGE_OVERSCROLL_RESET_MS = 150;
+const MAIN_CONTENT_EDGE_OVERSCROLL_CLASS = "main-page--bottom-overscroll";
+function getMainContentOverscrollTargets() {
+  const inner = document.getElementById("main-content-inner");
+  if (!inner) return [];
+  return Array.from(inner.querySelectorAll(".main-page.main-page-active"));
+}
+const mainContentNestedScrollableCache = new WeakMap();
+function isMainContentNestedScrollableY(el) {
+  if (!(el instanceof HTMLElement)) return false;
+  if (mainContentNestedScrollableCache.has(el)) return mainContentNestedScrollableCache.get(el);
+  const style = getComputedStyle(el);
+  const oy = style.overflowY;
+  if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") {
+    mainContentNestedScrollableCache.set(el, false);
+    return false;
+  }
+  const scrollable = el.scrollHeight > el.clientHeight + 1;
+  mainContentNestedScrollableCache.set(el, scrollable);
+  return scrollable;
+}
+function isMainContentNestedScrollGesture(event, host) {
+  const path = typeof event.composedPath === "function" ? event.composedPath() : null;
+  if (path?.length) {
+    for (const node of path) {
+      if (node === host) break;
+      if (isMainContentNestedScrollableY(node)) return true;
+    }
+    return false;
+  }
+  let el = event.target instanceof Element ? event.target : null;
+  while (el && el !== host) {
+    if (isMainContentNestedScrollableY(el)) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+function initMainContentBottomOverscrollHint() {
+  const host = getMainContentScrollHost();
+  if (!host || window.__cafeMainContentBottomOverscrollBound) return;
+  window.__cafeMainContentBottomOverscrollBound = true;
+  let overscrollPx = 0;
+  let wheelEndTimer = 0;
+  function isMainContentAtTop() {
+    return host.scrollTop <= 1;
+  }
+  function isMainContentAtBottom() {
+    const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight);
+    return host.scrollTop >= maxScroll - 1;
+  }
+  function syncOverscrollTargets(px, motion) {
+    const targets = getMainContentOverscrollTargets();
+    const transform = px !== 0 ? `translate3d(0, ${-px}px, 0)` : "";
+    const smooth = motion === "smooth" && !isReducedMotionEnabled();
+    for (const el of targets) {
+      el.classList.toggle(MAIN_CONTENT_EDGE_OVERSCROLL_CLASS, smooth);
+      el.style.transform = transform;
+    }
+  }
+  function clearOverscrollTargetStyles() {
+    for (const el of getMainContentOverscrollTargets()) {
+      el.classList.remove(MAIN_CONTENT_EDGE_OVERSCROLL_CLASS);
+      el.style.transform = "";
+    }
+  }
+  function setOverscroll(px) {
+    const next = Math.max(
+      -MAIN_CONTENT_EDGE_OVERSCROLL_MAX_PX,
+      Math.min(MAIN_CONTENT_EDGE_OVERSCROLL_MAX_PX, px)
+    );
+    const entering = overscrollPx === 0 && next !== 0;
+    overscrollPx = next;
+    if (!next) {
+      syncOverscrollTargets(0, "none");
+      return;
+    }
+    syncOverscrollTargets(next, entering ? "smooth" : "none");
+  }
+  function resetOverscroll(animateReset = true) {
+    if (!overscrollPx) return;
+    clearTimeout(wheelEndTimer);
+    overscrollPx = 0;
+    if (animateReset && !isReducedMotionEnabled()) {
+      syncOverscrollTargets(0, "smooth");
+      window.setTimeout(clearOverscrollTargetStyles, MAIN_CONTENT_EDGE_OVERSCROLL_RESET_MS);
+      return;
+    }
+    clearOverscrollTargetStyles();
+  }
+  function scheduleOverscrollReset() {
+    clearTimeout(wheelEndTimer);
+    wheelEndTimer = window.setTimeout(() => resetOverscroll(true), 110);
+  }
+  function nudgeEdgeOverscroll(deltaY) {
+    if (isReducedMotionEnabled() || !deltaY) return;
+    const resistance = 0.28;
+    if (deltaY > 0) {
+      if (overscrollPx < 0) {
+        setOverscroll(overscrollPx + deltaY * resistance);
+        scheduleOverscrollReset();
+        return;
+      }
+      if (!isMainContentAtBottom()) {
+        resetOverscroll(true);
+        return;
+      }
+      setOverscroll(overscrollPx + deltaY * resistance);
+      scheduleOverscrollReset();
+      return;
+    }
+    if (overscrollPx > 0) {
+      setOverscroll(overscrollPx + deltaY * resistance);
+      scheduleOverscrollReset();
+      return;
+    }
+    if (!isMainContentAtTop()) {
+      resetOverscroll(true);
+      return;
+    }
+    setOverscroll(overscrollPx + deltaY * resistance);
+    scheduleOverscrollReset();
+  }
+  function handleOverscrollGesture(deltaY) {
+    if (isReducedMotionEnabled() || !deltaY) return;
+    if (overscrollPx > 0 && deltaY < 0) {
+      nudgeEdgeOverscroll(deltaY);
+      return;
+    }
+    if (overscrollPx < 0 && deltaY > 0) {
+      nudgeEdgeOverscroll(deltaY);
+      return;
+    }
+    if (!overscrollPx && deltaY > 0 && !isMainContentAtBottom()) return;
+    if (!overscrollPx && deltaY < 0 && !isMainContentAtTop()) return;
+    if (deltaY > 0 && isMainContentAtBottom()) {
+      nudgeEdgeOverscroll(deltaY);
+      return;
+    }
+    if (deltaY < 0 && isMainContentAtTop()) {
+      nudgeEdgeOverscroll(deltaY);
+      return;
+    }
+    if (overscrollPx) resetOverscroll(true);
+  }
+  function shouldIgnoreMainContentEdgeOverscroll(event) {
+    if (isMainContentNestedScrollGesture(event, host)) {
+      if (overscrollPx) resetOverscroll(true);
+      return true;
+    }
+    return false;
+  }
+  host.addEventListener(
+    "wheel",
+    (event) => {
+      if (shouldIgnoreMainContentEdgeOverscroll(event)) return;
+      handleOverscrollGesture(event.deltaY);
+    },
+    { passive: true }
+  );
+  let touchLastY = 0;
+  let touchGestureIgnoreNested = false;
+  host.addEventListener(
+    "touchstart",
+    (event) => {
+      touchLastY = event.touches[0]?.clientY ?? 0;
+      touchGestureIgnoreNested = isMainContentNestedScrollGesture(event, host);
+    },
+    { passive: true }
+  );
+  host.addEventListener(
+    "touchmove",
+    (event) => {
+      if (touchGestureIgnoreNested || isMainContentNestedScrollGesture(event, host)) {
+        if (overscrollPx) resetOverscroll(true);
+        const y = event.touches[0]?.clientY;
+        if (y != null) touchLastY = y;
+        return;
+      }
+      const y = event.touches[0]?.clientY;
+      if (y == null) return;
+      const deltaY = touchLastY - y;
+      touchLastY = y;
+      handleOverscrollGesture(deltaY * 2);
+    },
+    { passive: true }
+  );
+  host.addEventListener(
+    "scroll",
+    () => {
+      if (overscrollPx > 0 && !isMainContentAtBottom()) resetOverscroll(true);
+      if (overscrollPx < 0 && !isMainContentAtTop()) resetOverscroll(true);
+    },
+    { passive: true }
+  );
+  host.addEventListener(
+    "touchend",
+    () => {
+      touchGestureIgnoreNested = false;
+      if (overscrollPx) resetOverscroll(true);
+    },
+    { passive: true }
+  );
+  host.addEventListener(
+    "touchcancel",
+    () => {
+      touchGestureIgnoreNested = false;
+      if (overscrollPx) resetOverscroll(true);
+    },
+    { passive: true }
+  );
 }
 function initScrollToTopButton() {
   const btn = document.getElementById("scroll-to-top-btn");
@@ -7735,6 +8458,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initSidebarNavTooltips();
     initAppModalPortals();
   initScrollToTopButton();
+  initMainContentBottomOverscrollHint();
   if (typeof window.initDiscordAuth === "function") window.initDiscordAuth();
   if (typeof window.initCafeAuthUiGuard === "function") window.initCafeAuthUiGuard();
   window.addEventListener("cafe-discord-auth-change", () => {

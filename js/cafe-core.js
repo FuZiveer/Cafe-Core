@@ -108,7 +108,14 @@
     tipsAndTricksPage: true
   });
   const UiSound = (() => {
-    const BUTTON_HOVER_SELECTOR = "button.ui-interactive, .nav-btn, .flyout-item, label.lazer-toggle.ui-interactive";
+    const BUTTON_HOVER_SELECTOR = [
+      "button",
+      "a.ui-interactive",
+      ".ui-interactive[role='button']",
+      "label.lazer-toggle.ui-interactive",
+      ".tool-picklist-control.ui-interactive",
+      ".flyout-item"
+    ].join(", ");
     const MIN_INTERVAL_MS = 50;
     const PRESET_IDS = freeze(["standard", "soft", "bright"]);
     const PRESETS = freeze({
@@ -352,11 +359,12 @@
     function isButtonHoverSoundTarget(el) {
       if (!(el instanceof Element)) return false;
       if (!el.matches(BUTTON_HOVER_SELECTOR)) return false;
+      if (el.closest("[inert], [hidden], [aria-hidden='true']")) return false;
       if (el.matches(".lazer-toggle")) {
         const toggleInput = el.querySelector('input[type="checkbox"]');
         if (!toggleInput || toggleInput.disabled) return false;
       }
-      if (el.disabled) return false;
+      if ("disabled" in el && el.disabled) return false;
       if (el.getAttribute("aria-disabled") === "true") return false;
       if (el.classList.contains("is-nav-disabled")) return false;
       if (el.classList.contains("modal-backdrop") || el.classList.contains("mobile-nav-backdrop")) {
@@ -377,7 +385,16 @@
         }
         if (btn === lastHoverTarget) return;
         lastHoverTarget = btn;
+        if (uiSoundsEnabled()) unlockAudio();
         playSidebarHover();
+      });
+      document.addEventListener("pointerout", (event) => {
+        if (event.pointerType && event.pointerType !== "mouse") return;
+        const btn = event.target.closest?.(BUTTON_HOVER_SELECTOR);
+        if (!btn || !isButtonHoverSoundTarget(btn)) return;
+        const related = event.relatedTarget;
+        if (related instanceof Node && btn.contains(related)) return;
+        if (btn === lastHoverTarget) lastHoverTarget = null;
       });
     }
     let toggleSoundBound = false;

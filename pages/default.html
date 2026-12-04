@@ -69,6 +69,17 @@
                             <p class="text-xs text-slate-500 tracking-wide max-w-md mx-auto">Every calculator, checker, and trainer from the Tools menu</p>
                         </header>
                         <div class="home-tools-layout">
+                        <div class="home-hub-accordions home-hub-accordions--pair-rows">
+                        <div class="home-hub-accordions-col">
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-tools-accordion-aim-trigger" aria-controls="home-tools-accordion-aim-panel">
+                                    <span class="legal-accordion-label">Aim &amp; sensitivity</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-tools-accordion-aim-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-tools-accordion-aim-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
                         <div class="home-section-grid home-section-grid--three">
                             <button type="button" data-nav-flyout="tool-sens" onclick="navigateToFlyoutItem('tool-sens')" class="home-feature-card home-feature-card--featured ui-interactive rounded-lg text-left">
                                 <span class="home-feature-card-bg" style="background-image: url('images/bg-teal-grunge.jpg')" aria-hidden="true"></span>
@@ -119,56 +130,18 @@
                                 </span>
                             </button>
                         </div>
-                        <div class="home-section-grid home-section-grid--three">
-                            <button type="button" data-nav-flyout="tool-reaction" onclick="navigateToFlyoutItem('tool-reaction')" class="home-feature-card ui-interactive rounded-lg text-left">
-                                <span class="home-feature-card-bg" style="background-image: url('images/bg-tri-grid.jpg')" aria-hidden="true"></span>
-                                <span class="home-feature-card-body p-5">
-                                    <div class="flex items-start justify-between gap-3">
-                                        <div class="home-feature-card-icon-wrap">
-                                            <i class="fa-solid fa-stopwatch text-lg home-feature-card-icon" aria-hidden="true"></i>
-                                        </div>
-                                        <span class="home-badge home-badge--live">Functional</span>
-                                    </div>
-                                    <div class="min-w-0 mt-auto">
-                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">RT Checker</h4>
-                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Measures your reaction time.</p>
-                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
-                                    </div>
-                                </span>
-                            </button>
-                            <button type="button" data-nav-flyout="tool-cps" onclick="navigateToFlyoutItem('tool-cps')" class="home-feature-card ui-interactive rounded-lg text-left">
-                                <span class="home-feature-card-bg" style="background-image: url('images/bg-magenta-streaks.jpg')" aria-hidden="true"></span>
-                                <span class="home-feature-card-body p-5">
-                                    <div class="flex items-start justify-between gap-3">
-                                        <div class="home-feature-card-icon-wrap">
-                                            <i class="fa-solid fa-computer-mouse text-lg home-feature-card-icon" aria-hidden="true"></i>
-                                        </div>
-                                        <span class="home-badge home-badge--live">Functional</span>
-                                    </div>
-                                    <div class="min-w-0 mt-auto">
-                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">CPS Checker</h4>
-                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Measure how many clicks you can register per second.</p>
-                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
-                                    </div>
-                                </span>
-                            </button>
-                            <button type="button" data-nav-flyout="tool-mpr" onclick="navigateToFlyoutItem('tool-mpr')" class="home-feature-card ui-interactive rounded-lg text-left">
-                                <span class="home-feature-card-bg" style="background-image: url('images/bg-dark-mosaic.jpg')" aria-hidden="true"></span>
-                                <span class="home-feature-card-body p-5">
-                                    <div class="flex items-start justify-between gap-3">
-                                        <div class="home-feature-card-icon-wrap">
-                                            <i class="fa-solid fa-wave-square text-lg home-feature-card-icon" aria-hidden="true"></i>
-                                        </div>
-                                        <span class="home-badge home-badge--live">Functional</span>
-                                    </div>
-                                    <div class="min-w-0 mt-auto">
-                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">MPR Checker</h4>
-                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Mouse polling rate — movement reports per second.</p>
-                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
-                                    </div>
-                                </span>
-                            </button>
-                        </div>
+                                </div>
+                            </div>
+                        </section>
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-tools-accordion-hardware-trigger" aria-controls="home-tools-accordion-hardware-panel">
+                                    <span class="legal-accordion-label">Hardware checkers</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-tools-accordion-hardware-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-tools-accordion-hardware-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
                         <div class="home-section-grid home-section-grid--three">
                             <button type="button" data-nav-flyout="tool-bottleneck" onclick="navigateToFlyoutItem('tool-bottleneck')" class="home-feature-card ui-interactive rounded-lg text-left">
                                 <span class="home-feature-card-bg" style="background-image: url('images/bg-dark-facets.jpg')" aria-hidden="true"></span>
@@ -219,6 +192,82 @@
                                 </span>
                             </button>
                         </div>
+                                </div>
+                            </div>
+                        </section>
+                        </div>
+                        <div class="home-hub-accordions-col">
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-tools-accordion-input-trigger" aria-controls="home-tools-accordion-input-panel">
+                                    <span class="legal-accordion-label">Input testers</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-tools-accordion-input-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-tools-accordion-input-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
+                        <div class="home-section-grid home-section-grid--three">
+                            <button type="button" data-nav-flyout="tool-reaction" onclick="navigateToFlyoutItem('tool-reaction')" class="home-feature-card ui-interactive rounded-lg text-left">
+                                <span class="home-feature-card-bg" style="background-image: url('images/bg-tri-grid.jpg')" aria-hidden="true"></span>
+                                <span class="home-feature-card-body p-5">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="home-feature-card-icon-wrap">
+                                            <i class="fa-solid fa-stopwatch text-lg home-feature-card-icon" aria-hidden="true"></i>
+                                        </div>
+                                        <span class="home-badge home-badge--live">Functional</span>
+                                    </div>
+                                    <div class="min-w-0 mt-auto">
+                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">RT Checker</h4>
+                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Measures your reaction time.</p>
+                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
+                                    </div>
+                                </span>
+                            </button>
+                            <button type="button" data-nav-flyout="tool-cps" onclick="navigateToFlyoutItem('tool-cps')" class="home-feature-card ui-interactive rounded-lg text-left">
+                                <span class="home-feature-card-bg" style="background-image: url('images/bg-magenta-streaks.jpg')" aria-hidden="true"></span>
+                                <span class="home-feature-card-body p-5">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="home-feature-card-icon-wrap">
+                                            <i class="fa-solid fa-computer-mouse text-lg home-feature-card-icon" aria-hidden="true"></i>
+                                        </div>
+                                        <span class="home-badge home-badge--live">Functional</span>
+                                    </div>
+                                    <div class="min-w-0 mt-auto">
+                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">CPS Checker</h4>
+                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Measure how many clicks you can register per second.</p>
+                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
+                                    </div>
+                                </span>
+                            </button>
+                            <button type="button" data-nav-flyout="tool-mpr" onclick="navigateToFlyoutItem('tool-mpr')" class="home-feature-card ui-interactive rounded-lg text-left">
+                                <span class="home-feature-card-bg" style="background-image: url('images/bg-dark-mosaic.jpg')" aria-hidden="true"></span>
+                                <span class="home-feature-card-body p-5">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <div class="home-feature-card-icon-wrap">
+                                            <i class="fa-solid fa-wave-square text-lg home-feature-card-icon" aria-hidden="true"></i>
+                                        </div>
+                                        <span class="home-badge home-badge--live">Functional</span>
+                                    </div>
+                                    <div class="min-w-0 mt-auto">
+                                        <h4 class="text-sm font-bold tracking-widest uppercase text-white">MPR Checker</h4>
+                                        <p class="text-xs text-slate-400 mt-2 tracking-wide leading-snug">Mouse polling rate — movement reports per second.</p>
+                                        <span class="home-feature-card-link">Navigate to tab <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i></span>
+                                    </div>
+                                </span>
+                            </button>
+                        </div>
+                                </div>
+                            </div>
+                        </section>
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-tools-accordion-guides-trigger" aria-controls="home-tools-accordion-guides-panel">
+                                    <span class="legal-accordion-label">Guides &amp; strategies</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-tools-accordion-guides-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-tools-accordion-guides-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
                         <div class="home-section-grid home-section-grid--three">
                             <button type="button" data-nav-flyout="tool-videos" onclick="navigateToFlyoutItem('tool-videos')" class="home-feature-card ui-interactive rounded-lg text-left">
                                 <span class="home-feature-card-bg" style="background-image: url('images/bg-prism-shards.jpg')" aria-hidden="true"></span>
@@ -237,15 +286,31 @@
                                 </span>
                             </button>
                         </div>
+                                </div>
+                            </div>
+                        </section>
+                        </div>
+                        </div>
                         </div>
                     </section>
 
                     <div class="home-section-split">
-                    <section class="home-section home-section--split">
-                        <header class="home-section-head home-section-head--split">
+                    <section class="home-section">
+                        <header class="home-section-head page-intro home-section-head--split">
                             <h3 class="home-section-title">Applications &amp; assets</h3>
-                            <p class="text-xs text-slate-500 tracking-wide max-w-md">Desktop applications, colors, and logos</p>
+                            <p class="text-xs text-slate-500 tracking-wide max-w-md mx-auto">Desktop applications, colors, and logos</p>
                         </header>
+                        <div class="home-tools-layout">
+                        <div class="home-hub-accordions">
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-apps-accordion-trigger" aria-controls="home-apps-accordion-panel">
+                                    <span class="legal-accordion-label">Applications &amp; assets</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-apps-accordion-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-apps-accordion-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
                         <div class="home-section-grid home-section-grid--pair">
                             <button type="button" data-nav-flyout="tool-apps" onclick="navigateToFlyoutItem('tool-apps')" class="home-feature-card ui-interactive rounded-lg text-left">
                                 <span class="home-feature-card-bg" style="background-image: url('images/bg-corner-shards.jpg')" aria-hidden="true"></span>
@@ -280,14 +345,29 @@
                                 </span>
                             </button>
                         </div>
+                                </div>
+                            </div>
+                        </section>
+                        </div>
+                        </div>
                     </section>
-                    </div>
 
                     <section class="home-section">
-                        <header class="home-section-head page-intro">
+                        <header class="home-section-head page-intro home-section-head--split">
                             <h3 class="home-section-title">Community</h3>
                             <p class="text-xs text-slate-500 tracking-wide max-w-md mx-auto">Team roster, party finder, and the story behind Café Core</p>
                         </header>
+                        <div class="home-tools-layout">
+                        <div class="home-hub-accordions">
+                        <section class="about-section legal-accordion bg-matte-900 p-6">
+                            <h3 class="legal-accordion-heading">
+                                <button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="false" id="home-community-accordion-trigger" aria-controls="home-community-accordion-panel">
+                                    <span class="legal-accordion-label">Community</span>
+                                    <i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>
+                                </button>
+                            </h3>
+                            <div id="home-community-accordion-panel" class="legal-accordion-panel" role="region" aria-labelledby="home-community-accordion-trigger" aria-hidden="true" inert>
+                                <div class="legal-accordion-body">
                         <div class="home-section-grid home-section-grid--three">
                             <button type="button" data-nav-flyout="more-black-listed" onclick="navigateToFlyoutItem('more-black-listed')" class="home-feature-card ui-interactive rounded-lg text-left">
                                 <span class="home-feature-card-bg" style="background-image: url('images/home-games/rainbow-six-siege.jpg')" aria-hidden="true"></span>
@@ -322,7 +402,13 @@
                                 </span>
                             </button>
                         </div>
+                                </div>
+                            </div>
+                        </section>
+                        </div>
+                        </div>
                     </section>
+                    </div>
                 </div>
 
                 <div data-home-coming-soon class="hidden page-coming-soon-center">

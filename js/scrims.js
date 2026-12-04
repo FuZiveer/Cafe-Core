@@ -53,7 +53,6 @@
   let vetoPaintKey = "";
   let vetoMatchId = "";
   let vetoSubmitLock = false;
-  const SCRIM_MAP_THUMB_BASE = "https://static.stats.cc/siege/maps";
   let lastMatchPanelSignature = "";
   const matchTimerLastSecond = new WeakMap();
   let matchesActiveScrollAbort = null;
@@ -910,40 +909,8 @@
     };
   }
 
-  function appendCaptain(parent, side, turnSide) {
-    const captain = vetoCaptain(side);
-    const aside = document.createElement("aside");
-    aside.className = `scrims-veto-captain scrims-veto-captain--${side}${turnSide === side ? " is-turn" : ""}`;
-    const avatar = document.createElement("img");
-    avatar.className = "scrims-veto-captain-avatar";
-    avatar.src = captain.avatar;
-    avatar.alt = "";
-    avatar.width = 52;
-    avatar.height = 52;
-    const name = document.createElement("span");
-    name.className = "scrims-veto-captain-name";
-    name.textContent = captain.id && myDiscordId() && String(captain.id) === myDiscordId() ? "You" : captain.name;
-    const team = document.createElement("span");
-    team.className = "scrims-veto-captain-team";
-    team.textContent = captain.team;
-    const role = document.createElement("span");
-    role.className = "scrims-veto-captain-role";
-    role.textContent = "Captain";
-    aside.append(avatar, name, team, role);
-    parent.appendChild(aside);
-  }
-
   function mapName(mapId) {
     return (activeMatch?.veto?.maps || []).find((map) => map.id === mapId)?.name || mapId;
-  }
-
-  function mapImageUrl(map) {
-    if (!map) return "";
-    const fromServer = String(map.image || "").trim();
-    if (fromServer) return fromServer;
-    const slug = String(map.slug || map.id || "").trim().toLowerCase();
-    if (!slug) return "";
-    return `${SCRIM_MAP_THUMB_BASE}/${encodeURIComponent(slug)}_thumbnail.webp`;
   }
 
   function currentVetoTurnSide(phase) {

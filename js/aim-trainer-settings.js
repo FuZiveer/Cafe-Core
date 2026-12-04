@@ -223,10 +223,11 @@
     } catch {
     }
   }
-  function notifyChange() {
+  function notifyChange({ previewTransition = true } = {}) {
     saveSettings();
     applyCrosshairStyles();
-    drawCrosshairPreview();
+    const animatePreview = previewTransition && !chPickerDragging;
+    syncCrosshairPreview({ animate: animatePreview });
     changeListeners.forEach((fn) => {
       try {
         fn(settings);
@@ -353,66 +354,50 @@
     updateChColorPickerChrome();
     commitChPickerHsv();
   }
-  function waitChPreviewFade(rail, token) {
-    const fallback =
-      typeof motionTimeoutMs === "function"
-        ? motionTimeoutMs((typeof MOTION_MS === "number" ? MOTION_MS : 150) + 40)
-        : 190;
-    return new Promise((resolve) => {
-      const onEnd = (e) => {
-        if (token !== chPreviewAnimToken) return;
-        if (e && e.propertyName !== "opacity") return;
-        rail.removeEventListener("transitionend", onEnd);
-        resolve();
-      };
-      rail.addEventListener("transitionend", onEnd);
-      setTimeout(() => {
-        if (token !== chPreviewAnimToken) return;
-        rail.removeEventListener("transitionend", onEnd);
-        onEnd({ propertyName: "opacity" });
-      }, fallback);
-    });
+  function waitChPreviewSwapExit(rail, token) {
+    return waitAimSettingsSwapExit(rail, token, () => chPreviewAnimToken);
   }
   function syncChPreviewRail(show, { instant = false } = {}) {
     const rail = byId("aim-trainer-chpreview-rail");
     if (!rail) return Promise.resolve();
     const reduceMotion = typeof isReducedMotionEnabled === "function" && isReducedMotionEnabled();
+    const resetMotion = typeof resetFlyoutSwapMotion === "function" ? resetFlyoutSwapMotion : null;
     if (instant || reduceMotion) {
       chPreviewAnimToken += 1;
-      rail.classList.remove("aim-chpreview-exit", "aim-chpreview-enter-prep");
+      resetMotion?.(rail);
       rail.hidden = !show;
       rail.setAttribute("aria-hidden", show ? "false" : "true");
-      if (show) drawCrosshairPreview();
+      if (show) syncCrosshairPreview();
       return Promise.resolve();
     }
     const isVisible = !rail.hidden;
     if (show === isVisible) {
-      if (show) drawCrosshairPreview();
+      if (show) syncCrosshairPreview();
       return Promise.resolve();
     }
     chPreviewAnimToken += 1;
     const token = chPreviewAnimToken;
     if (!show && isVisible) {
-      rail.classList.remove("aim-chpreview-enter-prep");
+      resetMotion?.(rail);
       void rail.offsetHeight;
-      rail.classList.add("aim-chpreview-exit");
-      return waitChPreviewFade(rail, token).then(() => {
+      rail.classList.add("flyout-content-exit");
+      return waitChPreviewSwapExit(rail, token).then(() => {
         if (token !== chPreviewAnimToken) return;
         rail.hidden = true;
         rail.setAttribute("aria-hidden", "true");
-        rail.classList.remove("aim-chpreview-exit");
+        resetMotion?.(rail);
       });
     }
     rail.hidden = false;
     rail.setAttribute("aria-hidden", "false");
-    rail.classList.remove("aim-chpreview-exit");
-    rail.classList.add("aim-chpreview-enter-prep");
-    drawCrosshairPreview();
+    resetMotion?.(rail);
+    rail.classList.add("flyout-content-enter-prep");
+    syncCrosshairPreview();
     void rail.offsetHeight;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (token !== chPreviewAnimToken) return;
-        rail.classList.remove("aim-chpreview-enter-prep");
+        rail.classList.remove("flyout-content-enter-prep");
       });
     });
     return Promise.resolve();
@@ -588,7 +573,7 @@
     else syncAimTrainerTabGlider({ instant, fromIndex });
     syncChPreviewRail(active === "crosshair", { instant });
     if (active === "crosshair") {
-      drawCrosshairPreview();
+      syncCrosshairPreview();
       if (settings.chcolorcustom) setChColorPickerOpen(true);
       requestAnimationFrame(() => {
         const chGlide = byId("aim-trainer-settings-chcolor-glide");
@@ -686,78 +671,65 @@
     syncGamePicklistDisplay();
     showSettingsSection(settings.section, { instant: true });
     applyCrosshairStyles();
-    drawCrosshairPreview();
+    syncCrosshairPreview({ animate: false });
+  }
+  function applyCrosshairElementStyles(crosshair, source = settings, { animate = true } = {}) {
+    if (!crosshair) return;
+    if (crosshair.classList.contains("aim-trainer-chpreview-crosshair")) {
+      crosshair.classList.toggle("is-instant", !animate);
+    }
+    crosshair.style.setProperty("--ch-color", source.chcolor);
+    crosshair.style.setProperty("--ch-size", `${source.chsize}px`);
+    crosshair.style.setProperty("--ch-gap", `${source.chgap}px`);
+    crosshair.style.setProperty("--ch-thick", `${source.chthick}px`);
+    crosshair.classList.toggle("has-lines", source.chlines);
+    crosshair.classList.toggle("has-dot", source.chdot);
+    crosshair.classList.toggle("has-outline", source.choutline);
   }
   function applyCrosshairStyles() {
-    const crosshair = byId("aim-trainer-crosshair");
-    if (!crosshair) return;
-    crosshair.style.setProperty("--ch-color", settings.chcolor);
-    crosshair.style.setProperty("--ch-size", `${settings.chsize}px`);
-    crosshair.style.setProperty("--ch-gap", `${settings.chgap}px`);
-    crosshair.style.setProperty("--ch-thick", `${settings.chthick}px`);
-    crosshair.classList.toggle("has-lines", settings.chlines);
-    crosshair.classList.toggle("has-dot", settings.chdot);
-    crosshair.classList.toggle("has-outline", settings.choutline);
+    applyCrosshairElementStyles(byId("aim-trainer-crosshair"));
   }
-  function syncPreviewCanvasBackground() {
-    const canvas = byId("aim-trainer-crosshair-preview");
-    if (!canvas) return;
+  function chPreviewCrosshairMarkup() {
+    return `<div class="aim-trainer-crosshair aim-trainer-chpreview-crosshair" id="aim-trainer-crosshair-preview">
+      <span class="aim-ch-line aim-ch-t" aria-hidden="true"></span>
+      <span class="aim-ch-line aim-ch-r" aria-hidden="true"></span>
+      <span class="aim-ch-line aim-ch-b" aria-hidden="true"></span>
+      <span class="aim-ch-line aim-ch-l" aria-hidden="true"></span>
+      <span class="aim-ch-dot" aria-hidden="true"></span>
+    </div>`;
+  }
+  function ensureCrosshairPreviewMarkup() {
+    const existing = byId("aim-trainer-crosshair-preview");
+    if (!existing) return null;
+    if (existing.tagName !== "CANVAS") return existing;
+    const stage = document.createElement("div");
+    stage.className = "aim-trainer-chpreview-stage";
+    stage.id = "aim-trainer-chpreview-stage";
+    stage.setAttribute("aria-hidden", "true");
+    stage.innerHTML = chPreviewCrosshairMarkup();
+    existing.replaceWith(stage);
+    return byId("aim-trainer-crosshair-preview");
+  }
+  function syncPreviewStageBackground() {
+    let stage = byId("aim-trainer-chpreview-stage");
+    const legacyCanvas = byId("aim-trainer-crosshair-preview");
+    if (!stage && legacyCanvas?.tagName === "CANVAS") {
+      ensureCrosshairPreviewMarkup();
+      stage = byId("aim-trainer-chpreview-stage");
+    }
+    if (!stage) return;
     const color = PREVIEW_BG_COLORS[previewBgIndex] || PREVIEW_BG_COLORS[0];
-    canvas.style.setProperty("--aim-chpreview-bg", color);
+    stage.style.setProperty("--aim-chpreview-bg", color);
+  }
+  function syncCrosshairPreview({ animate = true } = {}) {
+    ensureCrosshairPreviewMarkup();
+    syncPreviewStageBackground();
+    applyCrosshairElementStyles(byId("aim-trainer-crosshair-preview"), settings, { animate });
   }
   function cyclePreviewBackground(delta) {
     const count = PREVIEW_BG_COLORS.length;
     previewBgIndex = ((previewBgIndex + delta) % count + count) % count;
-    syncPreviewCanvasBackground();
-    drawCrosshairPreview();
-  }
-  function drawCrosshairPreview() {
-    const canvas = byId("aim-trainer-crosshair-preview");
-    if (!canvas) return;
-    syncPreviewCanvasBackground();
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth || 140;
-    const h = canvas.clientHeight || 140;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, w, h);
-    const cx = Math.round(w / 2);
-    const cy = Math.round(h / 2);
-    const s = settings.chsize;
-    const g = settings.chgap;
-    const t = settings.chthick;
-    const outline = settings.choutline;
-    const color = settings.chcolor;
-    const rects = [];
-    if (settings.chlines) {
-      rects.push(
-        [cx - Math.floor(t / 2), cy - g - s, t, s],
-        [cx + g, cy - Math.floor(t / 2), s, t],
-        [cx - Math.floor(t / 2), cy + g, t, s],
-        [cx - g - s, cy - Math.floor(t / 2), s, t]
-      );
-    }
-    if (outline) {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.95)";
-      rects.forEach(([x, y, rw, rh]) => ctx.fillRect(x - 1, y - 1, rw + 2, rh + 2));
-    }
-    ctx.fillStyle = color;
-    rects.forEach(([x, y, rw, rh]) => ctx.fillRect(x, y, rw, rh));
-    if (settings.chdot) {
-      const size = Math.max(1, t);
-      const x = cx - Math.floor(size / 2);
-      const y = cy - Math.floor(size / 2);
-      if (outline) {
-        ctx.fillStyle = "rgba(0, 0, 0, 0.95)";
-        ctx.fillRect(x - 1, y - 1, size + 2, size + 2);
-      }
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, size, size);
-    }
+    syncPreviewStageBackground();
   }
   function syncGamePicklistDisplay() {
     const root = getSettingsModal()?.querySelector("#aim-trainer-settings-game-pick");
@@ -1015,6 +987,7 @@
       }
       if (typeof resetFlyoutSwapMotion === "function") {
         resetFlyoutSwapMotion(modal.querySelector(".aim-trainer-settings-body"));
+        resetFlyoutSwapMotion(modal.querySelector("#aim-trainer-chpreview-rail"));
       }
       modal.classList.remove("is-open");
       modal.setAttribute("aria-hidden", "true");
@@ -1059,7 +1032,7 @@
       bindModal();
       initGamePicklist();
       applyCrosshairStyles();
-      drawCrosshairPreview();
+      syncCrosshairPreview();
     },
     reloadFromStorage() {
       settings = loadSettings();
