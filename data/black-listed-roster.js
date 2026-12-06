@@ -14,6 +14,7 @@ window.BLACK_LISTED_ROSTER = [
     id: "zurg0s",
     name: "ZurG0s.BL",
     role: "Flex",
+    coIgl: true,
     statsCc: {
       profileId: "6f731da3-eeeb-434a-b68f-21d79a3fec48",
       vanity: "ZurG0s.BL"
@@ -38,7 +39,6 @@ window.BLACK_LISTED_ROSTER = [
     id: "kk",
     name: "KK.BL",
     role: "Support",
-    coIgl: true,
     statsCc: {
       profileId: "f7f3de9c-a6a6-484b-a5be-963be38cea6b",
       vanity: "KK.BL"
