@@ -5986,16 +5986,16 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transform: translateY(0);
+    transform: translate(-50%, 0);
 }
 .aim-trainer-results-menu {
     position: absolute;
-    left: 0;
+    left: 50%;
     top: calc(100% + 0.35rem);
     width: max-content;
     max-width: min(100vw - 2rem, 22rem);
     box-sizing: border-box;
-    transform: translateY(-4px);
+    transform: translate(-50%, -4px);
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
