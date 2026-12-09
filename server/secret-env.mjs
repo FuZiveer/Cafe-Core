@@ -10,6 +10,13 @@ export function discordBotToken() {
   return read("DISCORD_BOT_TOKEN");
 }
 
+export function discordBotTokenForKey(botKey = "default") {
+  if (botKey === "cafecore") {
+    return read("DISCORD_CAFECORE_BOT_TOKEN") || read("DISCORD_BOT_TOKEN_2");
+  }
+  return discordBotToken();
+}
+
 export function sessionSecret() {
   return read("SESSION_SECRET");
 }

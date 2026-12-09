@@ -899,6 +899,118 @@
       flashShareButton("Save failed");
     }
   }
+  let aimDiscordShareEnabled = false;
+  let aimDiscordShareStatus = { botConfigured: false, channelConfigured: false, botReady: false };
+  function setAimDiscordShareMenuState(item) {
+    if (!item) return;
+    item.hidden = false;
+    item.classList.remove("is-pending", "is-unavailable");
+    if (!aimDiscordShareEnabled) item.classList.add("is-unavailable");
+  }
+  async function refreshAimDiscordShareOption() {
+    const item = byId("aim-trainer-share-discord");
+    if (!item) return;
+    item.classList.add("is-pending");
+    item.classList.remove("is-unavailable");
+    try {
+      const res = await fetch("/api/aim-trainer/discord-share", { credentials: "include" });
+      if (!res.ok) {
+        aimDiscordShareEnabled = false;
+        aimDiscordShareStatus = { botConfigured: false, channelConfigured: false, botReady: false };
+        setAimDiscordShareMenuState(item);
+        return;
+      }
+      const data = await res.json();
+      aimDiscordShareEnabled = Boolean(data?.enabled);
+      aimDiscordShareStatus = {
+        botConfigured: Boolean(data?.botConfigured),
+        channelConfigured: Boolean(data?.channelConfigured),
+        botReady: Boolean(data?.botReady)
+      };
+      setAimDiscordShareMenuState(item);
+    } catch {
+      aimDiscordShareEnabled = false;
+      aimDiscordShareStatus = { botConfigured: false, channelConfigured: false, botReady: false };
+      setAimDiscordShareMenuState(item);
+    }
+  }
+  function aimDiscordShareSetupToast() {
+    if (!aimDiscordShareStatus.botConfigured) {
+      window.CafeCore?.Toast?.show("Add Cafe Core bot token + guild id on the server, then redeploy");
+      return;
+    }
+    if (!aimDiscordShareStatus.channelConfigured) {
+      window.CafeCore?.Toast?.show("Set DISCORD_CAFECORE_AIM_SHARE_CHANNEL_ID in Render, then redeploy");
+      return;
+    }
+    if (!aimDiscordShareStatus.botReady) {
+      window.CafeCore?.Toast?.show("Cafe Core bot is offline — wake the site or check Render logs");
+      return;
+    }
+    window.CafeCore?.Toast?.show("Discord share is not available yet");
+  }
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        const comma = dataUrl.indexOf(",");
+        resolve(comma >= 0 ? dataUrl.slice(comma + 1) : "");
+      };
+      reader.onerror = () => reject(reader.error || new Error("read_failed"));
+      reader.readAsDataURL(blob);
+    });
+  }
+  async function shareResultsToDiscord() {
+    if (!aimDiscordShareEnabled) {
+      aimDiscordShareSetupToast();
+      return;
+    }
+    const user = typeof window.getDiscordAuthUser === "function" ? window.getDiscordAuthUser() : null;
+    if (!user) {
+      window.CafeCore?.Toast?.show("Sign in with Discord to share");
+      return;
+    }
+    flashShareButton("Sharing…");
+    try {
+      const blob = await resultsShareBlob();
+      if (!blob) throw new Error("no blob");
+      const cfg = getAimSettings();
+      const timer = cfg.timer > 0 ? `${cfg.timer}s` : "Endless";
+      const summary = `${cfg.game || "Aim Trainer"} · ${timer} · ${aimSessionAccuracy()}% accuracy`;
+      const imageBase64 = await blobToBase64(blob);
+      const res = await fetch("/api/aim-trainer/discord-share", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64,
+          summary,
+          filename: `cafe-core-aim-${String(cfg.game || "session").replace(/\s+/g, "-")}.png`
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const code = data?.error || "share_failed";
+        if (code === "sign_in_required") {
+          window.CafeCore?.Toast?.show("Sign in with Discord to share");
+        } else if (code === "bot_not_ready") {
+          window.CafeCore?.Toast?.show("Cafe Core bot is offline — try again soon");
+        } else if (code === "rate_limited") {
+          window.CafeCore?.Toast?.show("Please wait before sharing again");
+        } else {
+          window.CafeCore?.Toast?.show("Could not share to Discord");
+        }
+        flashShareButton("Share failed");
+        return;
+      }
+      flashShareButton("Shared");
+      window.CafeCore?.Toast?.show("Posted to Cafe Core Discord");
+    } catch {
+      flashShareButton("Share failed");
+      window.CafeCore?.Toast?.show("Could not share to Discord");
+    }
+  }
   function finishSessionShowResults() {
     sessionPhase = "done";
     fireHeld = false;
@@ -2154,15 +2266,21 @@
         shareBtn?.setAttribute("aria-expanded", open ? "true" : "false");
         if (shareMenu) shareMenu.hidden = !open;
       };
-      shareBtn?.addEventListener("click", () => setShareOpen(!shareWrap?.classList.contains("is-open")));
+      shareBtn?.addEventListener("click", () => {
+        const opening = !shareWrap?.classList.contains("is-open");
+        if (opening) void refreshAimDiscordShareOption();
+        setShareOpen(opening);
+      });
       shareMenu?.querySelectorAll("[data-aim-share]").forEach((btn) => {
         btn.addEventListener("click", () => {
           setShareOpen(false);
           const mode = btn.getAttribute("data-aim-share");
           if (mode === "copy") void copyResultsImage();
           else if (mode === "download") void downloadResultsImage();
+          else if (mode === "discord") void shareResultsToDiscord();
         });
       });
+      void refreshAimDiscordShareOption();
       document.addEventListener("click", (event) => {
         if (!shareWrap?.contains(event.target)) setShareOpen(false);
       });

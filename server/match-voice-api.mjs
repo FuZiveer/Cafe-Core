@@ -5,7 +5,10 @@ import {
   deleteMatchVoiceChannels,
   getMatchBotStatus,
   isMatchBotConfigured,
-  startDiscordMatchBot
+  normalizeMatchBotKey,
+  defaultMatchBotKey,
+  startDiscordMatchBot,
+  startAllDiscordMatchBots
 } from "./discord-match-bot.mjs";
 
 async function readJsonBody(req) {
@@ -40,7 +43,7 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
   if (pathname === "/api/match/bot-status" && req.method === "GET") {
     applyCors(req, res, cfg);
     if (isMatchBotConfigured()) {
-      await startDiscordMatchBot();
+      await startAllDiscordMatchBots();
     }
     sendJson(res, 200, getMatchBotStatus());
     return true;
@@ -53,13 +56,14 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
       sendJson(res, auth.banned ? 403 : 401, { error: auth.banned ? "banned" : "sign_in_required" });
       return true;
     }
-    if (!isMatchBotConfigured()) {
-      sendJson(res, 503, { error: "bot_not_configured" });
-      return true;
-    }
     const body = await readJsonBody(req);
     if (body === null) {
       sendJson(res, 400, { error: "invalid_json" });
+      return true;
+    }
+    const botKey = normalizeMatchBotKey(body.botKey || defaultMatchBotKey());
+    if (!isMatchBotConfigured(botKey)) {
+      sendJson(res, 503, { error: "bot_not_configured", botKey });
       return true;
     }
     const discordUserIds = body.discordUserIds;
@@ -68,10 +72,11 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
       return true;
     }
     try {
-      await startDiscordMatchBot();
+      await startDiscordMatchBot(botKey);
       const result = await createMatchVoiceChannels({
         discordUserIds,
-        matchId: body.matchId
+        matchId: body.matchId,
+        botKey
       });
       sendJson(res, 200, { ok: true, ...result });
     } catch (err) {
@@ -91,19 +96,26 @@ export async function handleMatchVoiceApiRequest(req, res, url, cfg) {
       sendJson(res, auth.banned ? 403 : 401, { error: auth.banned ? "banned" : "sign_in_required" });
       return true;
     }
-    if (!isMatchBotConfigured()) {
-      sendJson(res, 503, { error: "bot_not_configured" });
-      return true;
-    }
     const body = await readJsonBody(req);
     if (body === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;
     }
+    const botKey = body.botKey ? normalizeMatchBotKey(body.botKey) : null;
+    if (botKey && !isMatchBotConfigured(botKey)) {
+      sendJson(res, 503, { error: "bot_not_configured", botKey });
+      return true;
+    }
+    if (!botKey && !isMatchBotConfigured()) {
+      sendJson(res, 503, { error: "bot_not_configured" });
+      return true;
+    }
     try {
-      await startDiscordMatchBot();
+      if (botKey) await startDiscordMatchBot(botKey);
+      else await startAllDiscordMatchBots();
       const result = await deleteMatchVoiceChannels({
-        channelIds: body.channelIds
+        channelIds: body.channelIds,
+        botKey
       });
       sendJson(res, 200, { ok: true, ...result });
     } catch (err) {

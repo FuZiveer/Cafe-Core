@@ -1,4 +1,5 @@
 import {
+  AttachmentBuilder,
   ChannelType,
   Client,
   GatewayIntentBits,
@@ -6,15 +7,77 @@ import {
   PermissionFlagsBits
 } from "discord.js";
 import { getAuthConfig } from "./discord-auth.mjs";
-import { discordBotToken } from "./secret-env.mjs";
-
-let client = null;
-let botReady = null;
-let botStartPromise = null;
-let botLoggedIn = false;
-let lastBotError = null;
+import { discordBotTokenForKey } from "./secret-env.mjs";
 
 const READY_TIMEOUT_MS = 45e3;
+export const MATCH_BOT_KEY_DEFAULT = "default";
+export const MATCH_BOT_KEY_CAFECORE = "cafecore";
+const MATCH_BOT_KEYS = [MATCH_BOT_KEY_DEFAULT, MATCH_BOT_KEY_CAFECORE];
+
+/** @type {Map<string, { client: import("discord.js").Client | null, botReady: Promise<import("discord.js").Client> | null, botStartPromise: Promise<import("discord.js").Client | null> | null, botLoggedIn: boolean, lastBotError: string | null }>} */
+const botRuntimes = new Map();
+
+function createBotRuntime() {
+  return {
+    client: null,
+    botReady: null,
+    botStartPromise: null,
+    botLoggedIn: false,
+    lastBotError: null
+  };
+}
+
+function getBotRuntime(botKey) {
+  const key = normalizeMatchBotKey(botKey);
+  if (!botRuntimes.has(key)) botRuntimes.set(key, createBotRuntime());
+  return botRuntimes.get(key);
+}
+
+function readMatchBotEnv(baseName, botKey) {
+  const key = normalizeMatchBotKey(botKey);
+  if (key === MATCH_BOT_KEY_CAFECORE) {
+    const named = process.env[`${baseName}_CAFECORE`]?.trim();
+    const legacy = process.env[`${baseName}_2`]?.trim();
+    return named || legacy || "";
+  }
+  return process.env[baseName]?.trim() || "";
+}
+
+export function normalizeMatchBotKey(raw) {
+  const key = String(raw || MATCH_BOT_KEY_DEFAULT)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/é/g, "e");
+  if (
+    key === "cafecore" ||
+    key === "cafe-core" ||
+    key === "2" ||
+    key === "secondary" ||
+    key === "server2" ||
+    key === "alt"
+  ) {
+    return MATCH_BOT_KEY_CAFECORE;
+  }
+  return MATCH_BOT_KEY_DEFAULT;
+}
+
+export function matchBotDisplayName(botKey = MATCH_BOT_KEY_DEFAULT) {
+  return normalizeMatchBotKey(botKey) === MATCH_BOT_KEY_CAFECORE
+    ? "Cafe Core"
+    : "Default";
+}
+
+export function defaultMatchBotKey() {
+  return normalizeMatchBotKey(process.env.SCRIM_MATCH_BOT_KEY || MATCH_BOT_KEY_DEFAULT);
+}
+
+export function listConfiguredMatchBotKeys() {
+  return MATCH_BOT_KEYS.filter((key) => {
+    const cfg = getMatchBotConfig(key);
+    return Boolean(cfg.token && cfg.guildId);
+  });
+}
 
 function parseTeamRoleNames(raw) {
   return String(raw || "")
@@ -23,19 +86,52 @@ function parseTeamRoleNames(raw) {
     .filter(Boolean);
 }
 
-export function getMatchBotConfig() {
+export function getMatchBotConfig(botKey = MATCH_BOT_KEY_DEFAULT) {
   getAuthConfig();
-  const teamRoleNames = parseTeamRoleNames(process.env.DISCORD_TEAM_ROLES);
-  const teamRolePrefix = process.env.DISCORD_TEAM_ROLE_PREFIX?.trim() || "TEAM";
+  const key = normalizeMatchBotKey(botKey);
+  const teamRoleNames = parseTeamRoleNames(
+    readMatchBotEnv("DISCORD_TEAM_ROLES", key) ||
+      (key === MATCH_BOT_KEY_DEFAULT ? process.env.DISCORD_TEAM_ROLES : "")
+  );
+  const teamRolePrefix =
+    readMatchBotEnv("DISCORD_TEAM_ROLE_PREFIX", key) ||
+    (key === MATCH_BOT_KEY_DEFAULT ? process.env.DISCORD_TEAM_ROLE_PREFIX?.trim() : "") ||
+    "TEAM";
+  const vcPrefix =
+    readMatchBotEnv("DISCORD_MATCH_VC_PREFIX", key) ||
+    process.env.DISCORD_MATCH_VC_PREFIX?.trim() ||
+    "";
+  const categoryName =
+    readMatchBotEnv("DISCORD_MATCH_CATEGORY_NAME", key) ||
+    (key === MATCH_BOT_KEY_DEFAULT
+      ? process.env.DISCORD_MATCH_CATEGORY_NAME?.trim() || "LIVE MATCHES"
+      : "LIVE MATCHES");
   return {
-    token: discordBotToken(),
-    guildId: process.env.DISCORD_GUILD_ID?.trim() || "",
-    categoryName:
-      process.env.DISCORD_MATCH_CATEGORY_NAME?.trim() || "LIVE MATCHES",
-    categoryId: process.env.DISCORD_MATCH_CATEGORY_ID?.trim() || "",
+    key,
+    displayName: matchBotDisplayName(key),
+    token: discordBotTokenForKey(key),
+    guildId: readMatchBotEnv("DISCORD_GUILD_ID", key),
+    categoryName,
+    categoryId: readMatchBotEnv("DISCORD_MATCH_CATEGORY_ID", key),
     teamRoleNames,
-    teamRolePrefix
+    teamRolePrefix,
+    vcPrefix,
+    aimShareChannelId: readMatchBotEnv("DISCORD_AIM_SHARE_CHANNEL_ID", key)
   };
+}
+
+export function getAimShareChannelId(botKey = MATCH_BOT_KEY_CAFECORE) {
+  if (normalizeMatchBotKey(botKey) === MATCH_BOT_KEY_CAFECORE) {
+    const cafeNamed = process.env.DISCORD_CAFECORE_AIM_SHARE_CHANNEL_ID?.trim();
+    if (cafeNamed) return cafeNamed;
+  }
+  return readMatchBotEnv("DISCORD_AIM_SHARE_CHANNEL_ID", botKey);
+}
+
+export function isAimShareToDiscordConfigured(botKey = MATCH_BOT_KEY_CAFECORE) {
+  const key = normalizeMatchBotKey(botKey);
+  if (!isMatchBotConfigured(key)) return false;
+  return Boolean(getAimShareChannelId(key));
 }
 
 function roleMatchesTeamConfig(roleName, cfg) {
@@ -61,27 +157,57 @@ export function teamDisplayName(roleName, cfg = getMatchBotConfig()) {
   return rest || name;
 }
 
-export function isMatchBotConfigured() {
-  const c = getMatchBotConfig();
-  return Boolean(c.token && c.guildId);
+export function isMatchBotConfigured(botKey) {
+  if (botKey != null && String(botKey).trim() !== "") {
+    const c = getMatchBotConfig(botKey);
+    return Boolean(c.token && c.guildId);
+  }
+  return listConfiguredMatchBotKeys().length > 0;
 }
 
-export function isMatchBotReady() {
-  return Boolean(botLoggedIn && client?.isReady?.());
+function isMatchBotReadyForKey(botKey = MATCH_BOT_KEY_DEFAULT) {
+  const key = normalizeMatchBotKey(botKey);
+  const rt = getBotRuntime(key);
+  return Boolean(rt.botLoggedIn && rt.client?.isReady?.());
+}
+
+export function isMatchBotReady(botKey = MATCH_BOT_KEY_DEFAULT) {
+  return isMatchBotReadyForKey(botKey);
+}
+
+function statusForMatchBotKey(botKey) {
+  const key = normalizeMatchBotKey(botKey);
+  const cfg = getMatchBotConfig(key);
+  const rt = getBotRuntime(key);
+  const configured = Boolean(cfg.token && cfg.guildId);
+  return {
+    key,
+    displayName: matchBotDisplayName(key),
+    configured,
+    ready: isMatchBotReadyForKey(key),
+    starting: Boolean(rt.botStartPromise) && !isMatchBotReadyForKey(key),
+    lastError: rt.lastBotError,
+    guildIdConfigured: Boolean(cfg.guildId),
+    tokenConfigured: Boolean(cfg.token),
+    botUsername: rt.client?.user?.tag || null,
+    botId: rt.client?.user?.id || null,
+    guildId: configured ? cfg.guildId : null,
+    aimShareChannelConfigured: Boolean(getAimShareChannelId(key))
+  };
 }
 
 export function getMatchBotStatus() {
-  const cfg = getMatchBotConfig();
-  const configured = Boolean(cfg.token && cfg.guildId);
+  const bots = Object.fromEntries(MATCH_BOT_KEYS.map((key) => [key, statusForMatchBotKey(key)]));
+  const primaryKey =
+    listConfiguredMatchBotKeys().find((key) => bots[key]?.ready) ||
+    listConfiguredMatchBotKeys()[0] ||
+    MATCH_BOT_KEY_DEFAULT;
+  const primary = bots[primaryKey] || statusForMatchBotKey(MATCH_BOT_KEY_DEFAULT);
   return {
-    configured,
-    ready: isMatchBotReady(),
-    starting: Boolean(botStartPromise) && !isMatchBotReady(),
-    lastError: lastBotError,
-    guildIdConfigured: Boolean(cfg.guildId),
-    tokenConfigured: Boolean(cfg.token),
-    botUsername: client?.user?.tag || null,
-    botId: client?.user?.id || null
+    ...primary,
+    primaryBotKey: primaryKey,
+    bots,
+    configuredBotKeys: listConfiguredMatchBotKeys()
   };
 }
 
@@ -97,12 +223,14 @@ function warnTokenFormat(token) {
   }
 }
 
-function resetBotClient() {
-  botLoggedIn = false;
-  const prev = client;
-  client = null;
-  botReady = null;
-  botStartPromise = null;
+function resetBotClient(botKey = MATCH_BOT_KEY_DEFAULT) {
+  const key = normalizeMatchBotKey(botKey);
+  const rt = getBotRuntime(key);
+  rt.botLoggedIn = false;
+  const prev = rt.client;
+  rt.client = null;
+  rt.botReady = null;
+  rt.botStartPromise = null;
   if (prev) {
     try {
       prev.destroy();
@@ -111,8 +239,8 @@ function resetBotClient() {
   }
 }
 
-function matchVoiceChannelPrefix() {
-  const fromEnv = process.env.DISCORD_MATCH_VC_PREFIX;
+function matchVoiceChannelPrefix(cfg = getMatchBotConfig()) {
+  const fromEnv = cfg?.vcPrefix;
   if (fromEnv != null && String(fromEnv).trim() !== "") {
     return String(fromEnv);
   }
@@ -126,8 +254,8 @@ function sanitizeVoiceChannelName(name) {
     .slice(0, 96);
 }
 
-function formatMatchVoiceChannelName(teamLabel) {
-  const prefix = matchVoiceChannelPrefix();
+function formatMatchVoiceChannelName(teamLabel, cfg = getMatchBotConfig()) {
+  const prefix = matchVoiceChannelPrefix(cfg);
   const label = String(teamLabel || "Team").trim();
   const needsSpace =
     prefix.length > 0 && !/\s$/.test(prefix) && label.length > 0;
@@ -173,9 +301,9 @@ function teamVoiceOverwrites(guild, roleId) {
   ];
 }
 
-export async function enrichScrimQueueTeamNames(queue) {
-  if (!isMatchBotConfigured()) return queue;
-  const { guild, cfg } = await getMatchGuild().catch(() => ({}));
+export async function enrichScrimQueueTeamNames(queue, botKey = defaultMatchBotKey()) {
+  if (!isMatchBotConfigured(botKey)) return queue;
+  const { guild, cfg } = await getMatchGuild(botKey).catch(() => ({}));
   if (!guild) return queue;
   await guild.roles.fetch().catch(() => null);
   for (let i = 0; i < queue.slots.length; i++) {
@@ -240,27 +368,26 @@ function uniqueNameInCategory(guild, categoryId, base) {
   return `${name.slice(0, 88)} · ${Date.now().toString(36).slice(-4)}`;
 }
 
-export async function startDiscordMatchBot() {
-  const cfg = getMatchBotConfig();
+export async function startDiscordMatchBot(botKey = MATCH_BOT_KEY_DEFAULT) {
+  const key = normalizeMatchBotKey(botKey);
+  const cfg = getMatchBotConfig(key);
   if (!cfg.token || !cfg.guildId) {
-    console.warn(
-      "[match-bot] Skipped — set bot token and guild id in Render Environment"
-    );
+    console.warn(`[match-bot:${key}] Skipped — set bot token and guild id in Render Environment`);
     return null;
   }
 
-  if (client?.isReady?.()) return client;
-
-  if (botStartPromise) return botStartPromise;
+  const rt = getBotRuntime(key);
+  if (rt.client?.isReady?.()) return rt.client;
+  if (rt.botStartPromise) return rt.botStartPromise;
 
   warnTokenFormat(cfg.token);
-  console.log(`[match-bot] Connecting… guild=${cfg.guildId}`);
+  console.log(`[match-bot:${key}] Connecting… guild=${cfg.guildId}`);
 
-  botStartPromise = (async () => {
+  rt.botStartPromise = (async () => {
     const c = new Client({
       intents: [GatewayIntentBits.Guilds]
     });
-    client = c;
+    rt.client = c;
 
     const ready = new Promise((resolve, reject) => {
       const tid = setTimeout(() => {
@@ -268,10 +395,10 @@ export async function startDiscordMatchBot() {
       }, READY_TIMEOUT_MS);
       const onReady = () => {
         clearTimeout(tid);
-        botLoggedIn = true;
-        lastBotError = null;
+        rt.botLoggedIn = true;
+        rt.lastBotError = null;
         console.log(
-          `[match-bot] Online as ${c.user?.tag || "bot"} (application id ${c.user?.id || "?"})`
+          `[match-bot:${key}] Online as ${c.user?.tag || "bot"} (application id ${c.user?.id || "?"})`
         );
         resolve(c);
       };
@@ -286,40 +413,49 @@ export async function startDiscordMatchBot() {
     try {
       await c.login(cfg.token);
       await ready;
-      botReady = Promise.resolve(c);
+      rt.botReady = Promise.resolve(c);
       return c;
     } catch (err) {
-      lastBotError = err?.message || String(err);
-      console.error("[match-bot] Login failed:", lastBotError);
-      resetBotClient();
+      rt.lastBotError = err?.message || String(err);
+      console.error(`[match-bot:${key}] Login failed:`, rt.lastBotError);
+      resetBotClient(key);
       throw err;
     } finally {
-      botStartPromise = null;
+      rt.botStartPromise = null;
     }
   })();
 
   try {
-    return await botStartPromise;
+    return await rt.botStartPromise;
   } catch {
     return null;
   }
 }
 
-export async function getMatchGuild() {
-  const started = await startDiscordMatchBot();
-  if (!started || !client?.isReady?.()) throw new Error("bot_not_ready");
-  await botReady;
-  const cfg = getMatchBotConfig();
-  const guild = await client.guilds.fetch(cfg.guildId);
+export async function startAllDiscordMatchBots() {
+  const keys = listConfiguredMatchBotKeys();
+  await Promise.all(keys.map((key) => startDiscordMatchBot(key).catch(() => null)));
+}
+
+export async function getMatchGuild(botKey = MATCH_BOT_KEY_DEFAULT) {
+  const key = normalizeMatchBotKey(botKey);
+  const rt = getBotRuntime(key);
+  const started = await startDiscordMatchBot(key);
+  if (!started || !rt.client?.isReady?.()) throw new Error("bot_not_ready");
+  await rt.botReady;
+  const cfg = getMatchBotConfig(key);
+  const guild = await rt.client.guilds.fetch(cfg.guildId);
   if (!guild) throw new Error("guild_not_found");
-  return { guild, cfg };
+  return { guild, cfg, botKey: key };
 }
 
 export async function createMatchVoiceChannels({
   discordUserIds,
   matchId,
-  roster = []
+  roster = [],
+  botKey = defaultMatchBotKey()
 } = {}) {
+  const resolvedBotKey = normalizeMatchBotKey(botKey);
   const ids = [
     ...new Set(
       (Array.isArray(discordUserIds) ? discordUserIds : [])
@@ -329,7 +465,7 @@ export async function createMatchVoiceChannels({
   ];
   if (!ids.length) throw new Error("no_participants");
 
-  const { guild, cfg } = await getMatchGuild();
+  const { guild, cfg } = await getMatchGuild(resolvedBotKey);
   await guild.roles.fetch().catch(() => null);
   const category = await ensureMatchCategory(guild, cfg);
 
@@ -382,7 +518,7 @@ export async function createMatchVoiceChannels({
     for (const { role, userIds } of teams.values()) {
       const label = teamDisplayName(role.name, cfg);
       await createVoice({
-        channelName: formatMatchVoiceChannelName(label),
+        channelName: formatMatchVoiceChannelName(label, cfg),
         teamName: label,
         roleId: role.id,
         memberIds: userIds
@@ -410,6 +546,7 @@ export async function createMatchVoiceChannels({
   );
 
   return {
+    botKey: resolvedBotKey,
     matchId: label,
     categoryId: category.id,
     categoryName: category.name,
@@ -418,17 +555,8 @@ export async function createMatchVoiceChannels({
   };
 }
 
-export async function deleteMatchVoiceChannels({ channelIds } = {}) {
-  const ids = [
-    ...new Set(
-      (Array.isArray(channelIds) ? channelIds : [])
-        .map((id) => String(id).trim())
-        .filter(Boolean)
-    )
-  ];
-  if (!ids.length) return { deleted: [] };
-
-  const { guild } = await getMatchGuild();
+async function deleteMatchVoiceChannelsFromBot(botKey, ids) {
+  const { guild } = await getMatchGuild(botKey);
   const deleted = [];
   for (const channelId of ids) {
     const ch = await guild.channels.fetch(channelId).catch(() => null);
@@ -437,10 +565,71 @@ export async function deleteMatchVoiceChannels({ channelIds } = {}) {
       deleted.push(channelId);
     }
   }
-  return { deleted };
+  return deleted;
+}
+
+export async function deleteMatchVoiceChannels({ channelIds, botKey } = {}) {
+  const ids = [
+    ...new Set(
+      (Array.isArray(channelIds) ? channelIds : [])
+        .map((id) => String(id).trim())
+        .filter(Boolean)
+    )
+  ];
+  if (!ids.length) return { deleted: [], botKey: null };
+
+  const key = botKey != null && String(botKey).trim() !== "" ? normalizeMatchBotKey(botKey) : null;
+  if (key) {
+    const deleted = await deleteMatchVoiceChannelsFromBot(key, ids);
+    return { deleted, botKey: key };
+  }
+
+  for (const configuredKey of listConfiguredMatchBotKeys()) {
+    try {
+      const deleted = await deleteMatchVoiceChannelsFromBot(configuredKey, ids);
+      if (deleted.length) return { deleted, botKey: configuredKey };
+    } catch {
+      continue;
+    }
+  }
+  return { deleted: [], botKey: null };
+}
+
+export async function postAimTrainerShareToDiscord({
+  imageBuffer,
+  filename = "cafe-core-aim-trainer.png",
+  displayName = "Player",
+  discordUserId = "",
+  summary = ""
+} = {}) {
+  const botKey = MATCH_BOT_KEY_CAFECORE;
+  const channelId = getAimShareChannelId(botKey);
+  if (!channelId) throw new Error("aim_share_channel_not_configured");
+  if (!imageBuffer?.length) throw new Error("image_required");
+  if (imageBuffer.length > 3 * 1024 * 1024) throw new Error("image_too_large");
+
+  const { guild } = await getMatchGuild(botKey);
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+  if (!channel?.isTextBased?.()) throw new Error("aim_share_channel_not_found");
+
+  const safeName = String(displayName || "Player").replace(/[@*`]/g, "").slice(0, 64);
+  const mention =
+    discordUserId && /^\d{17,20}$/.test(String(discordUserId))
+      ? `<@${discordUserId}>`
+      : `**${safeName}**`;
+  const detail = summary ? ` — ${String(summary).slice(0, 120)}` : "";
+  const attachment = new AttachmentBuilder(imageBuffer, { name: filename });
+  await channel.send({
+    content: `${mention} shared Aim Trainer results${detail}`,
+    files: [attachment]
+  });
+  return { channelId: channel.id, channelName: channel.name || null };
 }
 
 export function shutdownDiscordMatchBot() {
-  resetBotClient();
-  lastBotError = null;
+  for (const key of MATCH_BOT_KEYS) {
+    resetBotClient(key);
+    const rt = getBotRuntime(key);
+    rt.lastBotError = null;
+  }
 }

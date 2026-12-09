@@ -119,6 +119,7 @@ function emptyQueue() {
     matchStartedAt: 0,
     mapVeto: null,
     matchAdminIds: [],
+    matchBotKey: "",
     lobbyId: "",
     hostId: "",
     createdAt: 0
@@ -174,7 +175,8 @@ export function normalizeScrimQueue(raw) {
     mapVeto: normalizeMapVeto(raw.mapVeto),
     matchAdminIds: Array.isArray(raw.matchAdminIds)
       ? raw.matchAdminIds.map((id) => String(id || "").trim()).filter(Boolean)
-      : []
+      : [],
+    matchBotKey: raw.matchBotKey ? String(raw.matchBotKey).trim() : ""
   };
   return normalizeLobbyMeta(raw, core);
 }
@@ -517,6 +519,7 @@ export function queuePayload(queue, viewerId) {
     hostId: queue.hostId || null,
     youAreHost: Boolean(uid && queue.hostId && uid === String(queue.hostId)),
     youCanEndMatch: viewerCanEndLiveMatch(queue, uid),
+    matchBotKey: queue.matchBotKey || null,
     persistence: usesUpstashRedis() ? "redis" : "ephemeral"
   };
 }
@@ -648,9 +651,13 @@ export async function mutateLobby(lobbyId, mutator) {
   return { ok: true, queue: saved };
 }
 
-export async function createLobby(user) {
+export async function createLobby(user, opts = {}) {
   const member = memberFromSessionUser(user);
   if (!member) return { ok: false, error: "invalid_user" };
+  const matchBotKey =
+    opts.matchBotKey != null && String(opts.matchBotKey).trim() !== ""
+      ? String(opts.matchBotKey).trim()
+      : "";
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = generateLobbyCode();
     const existing = await readLobby(code);
@@ -659,6 +666,7 @@ export async function createLobby(user) {
     lobby.lobbyId = code;
     lobby.hostId = member.id;
     lobby.createdAt = Date.now();
+    lobby.matchBotKey = matchBotKey;
     lobby.version = 1;
     await writeLobby(code, lobby);
     return { ok: true, lobbyId: code, queue: lobby };
@@ -797,7 +805,12 @@ export async function endLobbyMatch(lobbyId, userId) {
   if (!outcome.ok) {
     return { ok: false, error: outcome.error || "end_failed", queue: outcome.queue };
   }
-  return { ok: true, queue: outcome.queue, voiceChannelIds: channelIds };
+  return {
+    ok: true,
+    queue: outcome.queue,
+    voiceChannelIds: channelIds,
+    voiceBotKey: voice?.botKey ? String(voice.botKey) : ""
+  };
 }
 
 export async function leaveLobby(lobbyId, userId) {

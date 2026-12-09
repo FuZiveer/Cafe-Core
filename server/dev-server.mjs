@@ -13,7 +13,14 @@ import { handleNavFlagsApiRequest } from "./nav-flags.mjs";
 import { purgeAllScrimsMatchStateOnBoot } from "./scrim-queue-store.mjs";
 import { broadcastScrimLobby } from "./scrim-queue-ws.mjs";
 import { handleMatchVoiceApiRequest } from "./match-voice-api.mjs";
-import { isMatchBotConfigured, startDiscordMatchBot } from "./discord-match-bot.mjs";
+import {
+  isAimShareToDiscordConfigured,
+  isMatchBotConfigured,
+  MATCH_BOT_KEY_CAFECORE,
+  startAllDiscordMatchBots,
+  startDiscordMatchBot
+} from "./discord-match-bot.mjs";
+import { handleAimShareApiRequest } from "./discord-aim-share-api.mjs";
 import { usesUpstashRedis } from "./upstash-redis.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -114,6 +121,8 @@ const server = http.createServer(async (req, res) => {
     if (handledBl) return;
     const handledMatch = await handleMatchVoiceApiRequest(req, res, url, cfg);
     if (handledMatch) return;
+    const handledAimShare = await handleAimShareApiRequest(req, res, url, cfg);
+    if (handledAimShare) return;
     const handledScrimQueue = await handleScrimQueueApiRequest(req, res, url, cfg);
     if (handledScrimQueue) return;
     const handledNavFlags = await handleNavFlagsApiRequest(req, res, url, cfg);
@@ -158,18 +167,23 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("Discord sign-in: configure OAuth env on Render (client id, secret, redirect URI)");
   if (isMatchBotConfigured()) {
     console.log("[match-bot] Env present — starting Discord gateway connection on boot");
-    void startDiscordMatchBot()
-      .then((c) => {
-        if (c?.isReady?.()) {
-          console.log("[match-bot] Boot startup finished (bot should show online in Discord)");
-        } else {
-          console.warn(
-            "[match-bot] Boot startup finished but bot is not ready — check Render logs for Login failed"
-          );
-        }
+    void startAllDiscordMatchBots()
+      .then(() => {
+        console.log("[match-bot] Boot startup finished for all configured match bots");
       })
       .catch((err) => {
         console.error("[match-bot] Boot startup error:", err?.message || err);
+      });
+  } else if (isAimShareToDiscordConfigured(MATCH_BOT_KEY_CAFECORE)) {
+    console.log("[match-bot] Cafe Core aim share — starting Discord gateway on boot");
+    void startDiscordMatchBot(MATCH_BOT_KEY_CAFECORE)
+      .then((c) => {
+        if (c?.isReady?.()) {
+          console.log("[match-bot:cafecore] Online (aim trainer share)");
+        }
+      })
+      .catch((err) => {
+        console.error("[match-bot:cafecore] Boot startup error:", err?.message || err);
       });
   } else {
     console.warn(

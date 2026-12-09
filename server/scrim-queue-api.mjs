@@ -25,9 +25,16 @@ import {
   createMatchVoiceChannels,
   deleteMatchVoiceChannels,
   enrichScrimQueueTeamNames,
+  defaultMatchBotKey,
   isMatchBotConfigured,
+  normalizeMatchBotKey,
   startDiscordMatchBot
 } from "./discord-match-bot.mjs";
+
+function lobbyMatchBotKey(queue) {
+  const fromLobby = queue?.matchBotKey?.trim();
+  return normalizeMatchBotKey(fromLobby || defaultMatchBotKey());
+}
 
 function rejectBannedPlayer(res, user) {
   if (!isBannedDiscordUser(user)) return false;
@@ -48,13 +55,15 @@ async function readJsonBody(req) {
 }
 
 async function maybeProvisionMatchVoice(lobbyId) {
-  if (!isMatchBotConfigured()) {
-    console.warn("[scrim-queue] Match voice skipped — bot env not configured");
+  const id = normalizeLobbyId(lobbyId);
+  const pre = await readLobby(id);
+  if (!pre) return null;
+  const botKey = lobbyMatchBotKey(pre);
+  if (!isMatchBotConfigured(botKey)) {
+    console.warn(`[scrim-queue] Match voice skipped — bot "${botKey}" env not configured`);
     return null;
   }
-  const id = normalizeLobbyId(lobbyId);
-  const queue = await readLobby(id);
-  if (!queue) return null;
+  const queue = pre;
   if (queue.matchVoicePending) return queue;
   if (queueCount(queue) < QUEUE_CAP) return queue;
   const ids = queueMemberIds(queue).filter((wid) => /^\d{17,20}$/.test(wid));
@@ -74,7 +83,7 @@ async function maybeProvisionMatchVoice(lobbyId) {
     }));
 
   try {
-    const bot = await startDiscordMatchBot();
+    const bot = await startDiscordMatchBot(botKey);
     if (!bot?.isReady?.()) {
       const fresh = await readLobby(id);
       if (!fresh) return null;
@@ -88,7 +97,8 @@ async function maybeProvisionMatchVoice(lobbyId) {
     const result = await createMatchVoiceChannels({
       discordUserIds: ids,
       matchId,
-      roster
+      roster,
+      botKey
     });
     const fresh = await readLobby(id);
     if (!fresh) return null;
@@ -150,20 +160,28 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     if (rejectBannedPlayer(res, user)) return true;
-    if (await readJsonBody(req) === null) {
+    const body = await readJsonBody(req);
+    if (body === null) {
       sendJson(res, 400, { error: "invalid_json" });
       return true;
     }
-    const created = await createLobby(user);
+    const requestedBotKey = body?.matchBotKey || body?.botKey || "";
+    const matchBotKey = requestedBotKey ? normalizeMatchBotKey(requestedBotKey) : "";
+    if (matchBotKey && !isMatchBotConfigured(matchBotKey)) {
+      sendJson(res, 400, { error: "bot_not_configured", botKey: matchBotKey });
+      return true;
+    }
+    const created = await createLobby(user, { matchBotKey });
     if (!created.ok) {
       sendJson(res, 400, { error: created.error || "create_failed" });
       return true;
     }
     let queue = created.queue;
-    queue = await enrichScrimQueueTeamNames(queue);
+    const botKey = lobbyMatchBotKey(queue);
+    queue = await enrichScrimQueueTeamNames(queue, botKey);
     await writeLobby(created.lobbyId, queue);
     broadcastScrimLobby(created.lobbyId, queue);
-    if (isMatchBotConfigured()) void startDiscordMatchBot().catch(() => {});
+    if (isMatchBotConfigured(botKey)) void startDiscordMatchBot(botKey).catch(() => {});
     sendJson(res, 200, { ok: true, ...queuePayload(queue, user.id) });
     return true;
   }
@@ -179,7 +197,9 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     let enriched =
-      queueCount(queue) > 0 ? await enrichScrimQueueTeamNames(structuredClone(queue)) : queue;
+      queueCount(queue) > 0
+        ? await enrichScrimQueueTeamNames(structuredClone(queue), lobbyMatchBotKey(queue))
+        : queue;
     if (computeActiveMatch(enriched) && !enriched.mapVeto?.firstSide) {
       const ensured = await ensureMapVeto(lobbyId);
       if (ensured.queue) enriched = ensured.queue;
@@ -220,10 +240,11 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     let queue = outcome.queue;
-    queue = await enrichScrimQueueTeamNames(queue);
+    const joinBotKey = lobbyMatchBotKey(queue);
+    queue = await enrichScrimQueueTeamNames(queue, joinBotKey);
     await writeLobby(lobbyId, queue);
     broadcastScrimLobby(lobbyId, queue);
-    if (isMatchBotConfigured()) void startDiscordMatchBot().catch(() => {});
+    if (isMatchBotConfigured(joinBotKey)) void startDiscordMatchBot(joinBotKey).catch(() => {});
     sendJson(res, 200, { ok: true, ...queuePayload(queue, user.id) });
     return true;
   }
@@ -259,7 +280,7 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     let queue = outcome.queue;
-    queue = await enrichScrimQueueTeamNames(queue);
+    queue = await enrichScrimQueueTeamNames(queue, lobbyMatchBotKey(queue));
     if (!queue.mapVeto?.firstSide) {
       const built = buildMapVeto(queue);
       if (built) queue.mapVeto = built;
@@ -304,8 +325,9 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     const channelIds = outcome.voiceChannelIds || [];
-    if (channelIds.length && isMatchBotConfigured()) {
-      void deleteMatchVoiceChannels({ channelIds }).catch((err) => {
+    const voiceBotKey = outcome.voiceBotKey ? normalizeMatchBotKey(outcome.voiceBotKey) : null;
+    if (channelIds.length && isMatchBotConfigured(voiceBotKey || undefined)) {
+      void deleteMatchVoiceChannels({ channelIds, botKey: voiceBotKey || undefined }).catch((err) => {
         console.error("[scrim-queue] end match voice cleanup:", err?.message || err);
       });
     }

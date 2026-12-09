@@ -5990,11 +5990,17 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
 }
 .aim-trainer-results-menu {
     position: absolute;
-    left: 50%;
-    bottom: calc(100% + 0.35rem);
-    transform: translate(-50%, 4px);
-    min-width: 10rem;
-    padding: 0.35rem;
+    left: 0;
+    right: 0;
+    top: calc(100% + 0.35rem);
+    width: 100%;
+    box-sizing: border-box;
+    transform: translateY(-4px);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.5rem;
   border: var(--ui-panel-border);
   border-radius: var(--radius-ui);
   background-color: var(--matte-900);
@@ -6026,6 +6032,17 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
 .aim-trainer-results-menu button:hover {
     color: #ff1e43;
     background: rgba(255, 30, 67, 0.08);
+}
+.aim-trainer-results-menu button[data-aim-share="discord"].is-pending {
+    color: #64748b;
+    cursor: wait;
+}
+.aim-trainer-results-menu button[data-aim-share="discord"].is-unavailable {
+    color: #475569;
+}
+.aim-trainer-results-menu button[data-aim-share="discord"].is-unavailable:hover {
+    color: #94a3b8;
+    background: transparent;
 }
 @media (max-width: 767px) {
     .aim-trainer-results-stats {
