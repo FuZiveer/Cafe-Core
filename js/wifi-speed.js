@@ -1,12 +1,33 @@
 (function () {
   "use strict";
 
-  const CLOUDFLARE_DOWNLOAD_ENDPOINT = "https://speed.cloudflare.com/__down";
-  const CLOUDFLARE_UPLOAD_ENDPOINT = "https://speed.cloudflare.com/__up";
+  const MEASUREMENT_HOSTS = [
+    "https://speed.cloudflare.com",
+    "https://t0.speed.cloudflare.com",
+    "https://t1.speed.cloudflare.com",
+    "https://t2.speed.cloudflare.com",
+    "https://t3.speed.cloudflare.com"
+  ];
   const LATENCY_PROBE_BYTES = 1000;
-  const PHASE_DURATION_MS = 10_000;
-  const DOWNLOAD_CHUNK_BYTES = 1_000_000;
-  const UPLOAD_CHUNK_BYTES = 2_000_000;
+  const PHASE_DURATION_MS = 12_000;
+  const PARALLEL_STREAMS = 6;
+  const DOWNLOAD_CHUNK_BYTES = 25_000_000;
+  const UPLOAD_CHUNK_BYTES = 8_000_000;
+  const THROUGHPUT_WARMUP_MS = 1_500;
+
+  function measurementHost(streamIndex) {
+    return MEASUREMENT_HOSTS[streamIndex % MEASUREMENT_HOSTS.length];
+  }
+
+  function downloadUrl(streamIndex) {
+    const host = measurementHost(streamIndex);
+    return `${host}/__down?bytes=${DOWNLOAD_CHUNK_BYTES}&r=${Math.random()}`;
+  }
+
+  function uploadUrl(streamIndex) {
+    const host = measurementHost(streamIndex);
+    return `${host}/__up?bytes=${UPLOAD_CHUNK_BYTES}&r=${Math.random()}`;
+  }
   const LABEL_MEASURING_DOWNLOAD = "Measuring download...";
   const LABEL_MEASURING_UPLOAD = "Measuring upload...";
 
@@ -96,11 +117,14 @@
     const samples = [];
     for (let i = 0; i < 4; i += 1) {
       const start = performance.now();
-      const res = await fetch(`${CLOUDFLARE_DOWNLOAD_ENDPOINT}?bytes=${LATENCY_PROBE_BYTES}`, {
-        method: "GET",
-        cache: "no-store",
-        signal
-      });
+      const res = await fetch(
+        `${measurementHost(0)}/__down?bytes=${LATENCY_PROBE_BYTES}&r=${Math.random()}`,
+        {
+          method: "GET",
+          cache: "no-store",
+          signal
+        }
+      );
       if (!res.ok) throw new Error("Latency check failed");
       await res.arrayBuffer();
       samples.push(performance.now() - start);
@@ -118,6 +142,7 @@
     let totalBytes = 0;
     let intervalBytes = 0;
     let intervalStart = performance.now();
+    const intervalBpsSamples = [];
     let closed = false;
 
     const emitIntervalRate = (now) => {
@@ -125,6 +150,9 @@
       const dtMs = now - intervalStart;
       const seconds = Math.max(dtMs / 1000, 0.001);
       const intervalBps = intervalBytes > 0 ? (intervalBytes * 8) / seconds : 0;
+      if (intervalBps > 0 && now - started >= THROUGHPUT_WARMUP_MS) {
+        intervalBpsSamples.push(intervalBps);
+      }
       const elapsedSec = Math.max((now - started) / 1000, 0.001);
       const cumulativeBps = totalBytes > 0 ? (totalBytes * 8) / elapsedSec : 0;
       const bps = Math.max(intervalBps, cumulativeBps);
@@ -153,40 +181,54 @@
       stop();
       const now = performance.now();
       const elapsedSec = Math.max((now - started) / 1000, 0.001);
-      return (totalBytes * 8) / elapsedSec;
+      const aggregateBps = (totalBytes * 8) / elapsedSec;
+      if (intervalBpsSamples.length === 0) return aggregateBps;
+      const sorted = [...intervalBpsSamples].sort((a, b) => b - a);
+      const topCount = Math.max(1, Math.ceil(sorted.length * 0.5));
+      let topSum = 0;
+      for (let i = 0; i < topCount; i += 1) topSum += sorted[i];
+      const sustainedPeakBps = topSum / topCount;
+      return Math.max(aggregateBps, sustainedPeakBps);
     };
 
     return { addBytes, finalize, stop };
   }
 
+  async function downloadWorker(streamIndex, signal, deadline, tracker) {
+    const stillMeasuring = () => performance.now() < deadline && !signal.aborted;
+    while (stillMeasuring()) {
+      const remaining = deadline - performance.now();
+      if (remaining < 80) break;
+      const linked = linkAbortWithTimeout(signal, remaining);
+      try {
+        const res = await fetch(downloadUrl(streamIndex), {
+          method: "GET",
+          cache: "no-store",
+          signal: linked.signal
+        });
+        if (!res.ok) throw new Error("Download failed");
+        await readResponseBytes(res, tracker.addBytes, stillMeasuring);
+      } catch (err) {
+        if (signal.aborted) throw err;
+        if (stillMeasuring() && err?.name !== "AbortError") throw err;
+        break;
+      } finally {
+        linked.cancel();
+      }
+    }
+  }
+
   async function measureDownload(signal, durationMs, onLiveBps) {
     const deadline = performance.now() + durationMs;
     const tracker = createThroughputTracker(onLiveBps);
-    const stillMeasuring = () => performance.now() < deadline;
     let phaseBps = 0;
 
     try {
-      while (stillMeasuring()) {
-        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-        const remaining = deadline - performance.now();
-        if (remaining < 80) break;
-        const linked = linkAbortWithTimeout(signal, remaining);
-        try {
-          const res = await fetch(`${CLOUDFLARE_DOWNLOAD_ENDPOINT}?bytes=${DOWNLOAD_CHUNK_BYTES}&r=${Math.random()}`, {
-            method: "GET",
-            cache: "no-store",
-            signal: linked.signal
-          });
-          if (!res.ok) throw new Error("Download failed");
-          await readResponseBytes(res, tracker.addBytes, stillMeasuring);
-        } catch (err) {
-          if (signal.aborted) throw err;
-          if (stillMeasuring() && err?.name !== "AbortError") throw err;
-          break;
-        } finally {
-          linked.cancel();
-        }
-      }
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      const workers = Array.from({ length: PARALLEL_STREAMS }, (_, streamIndex) =>
+        downloadWorker(streamIndex, signal, deadline, tracker)
+      );
+      await Promise.all(workers);
     } finally {
       phaseBps = tracker.finalize();
     }
@@ -240,34 +282,41 @@
     });
   }
 
+  async function uploadWorker(streamIndex, signal, deadline, tracker, payload) {
+    const stillMeasuring = () => performance.now() < deadline && !signal.aborted;
+    while (stillMeasuring()) {
+      const remaining = deadline - performance.now();
+      if (remaining < 80) break;
+      const linked = linkAbortWithTimeout(signal, remaining);
+      try {
+        await postUploadWithProgress(
+          uploadUrl(streamIndex),
+          payload,
+          linked.signal,
+          (delta) => tracker.addBytes(delta)
+        );
+      } catch (err) {
+        if (signal.aborted) throw err;
+        if (stillMeasuring() && err?.name !== "AbortError") throw err;
+        break;
+      } finally {
+        linked.cancel();
+      }
+    }
+  }
+
   async function measureUpload(signal, durationMs, onLiveBps) {
     const payload = new Uint8Array(UPLOAD_CHUNK_BYTES);
     const deadline = performance.now() + durationMs;
     const tracker = createThroughputTracker(onLiveBps);
-    const stillMeasuring = () => performance.now() < deadline;
     let phaseBps = 0;
 
     try {
-      while (stillMeasuring()) {
-        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-        const remaining = deadline - performance.now();
-        if (remaining < 80) break;
-        const linked = linkAbortWithTimeout(signal, remaining);
-        try {
-          await postUploadWithProgress(
-            `${CLOUDFLARE_UPLOAD_ENDPOINT}?r=${Math.random()}`,
-            payload,
-            linked.signal,
-            (delta) => tracker.addBytes(delta)
-          );
-        } catch (err) {
-          if (signal.aborted) throw err;
-          if (stillMeasuring() && err?.name !== "AbortError") throw err;
-          break;
-        } finally {
-          linked.cancel();
-        }
-      }
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      const workers = Array.from({ length: PARALLEL_STREAMS }, (_, streamIndex) =>
+        uploadWorker(streamIndex, signal, deadline, tracker, payload)
+      );
+      await Promise.all(workers);
     } finally {
       phaseBps = tracker.finalize();
     }
