@@ -1,6 +1,15 @@
 (function() {
   "use strict";
   const AIM_TYPE_LABELS = { flick: "Flicking", track: "Tracking", react: "Reacting" };
+  function aimTrainerApiBase() {
+    const o = window.__CAFE_AUTH_ORIGIN;
+    return typeof o === "string" && o.trim() ? o.trim().replace(/\/$/, "") : "";
+  }
+  function aimTrainerApiUrl(path) {
+    const p = path.startsWith("/") ? path : `/${path}`;
+    const base = aimTrainerApiBase();
+    return base ? `${base}${p}` : p;
+  }
   const AIM_DIFFICULTY_LABELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
   const TRAININGS = [
     {
@@ -913,7 +922,7 @@
     item.classList.add("is-pending");
     item.classList.remove("is-unavailable");
     try {
-      const res = await fetch("/api/aim-trainer/discord-share", { credentials: "include" });
+      const res = await fetch(aimTrainerApiUrl("/api/aim-trainer/discord-share"), { credentials: "include" });
       if (!res.ok) {
         aimDiscordShareEnabled = false;
         aimDiscordShareStatus = { botConfigured: false, channelConfigured: false, botReady: false };
@@ -979,7 +988,7 @@
       const timer = cfg.timer > 0 ? `${cfg.timer}s` : "Endless";
       const summary = `${cfg.game || "Aim Trainer"} · ${timer} · ${aimSessionAccuracy()}% accuracy`;
       const imageBase64 = await blobToBase64(blob);
-      const res = await fetch("/api/aim-trainer/discord-share", {
+      const res = await fetch(aimTrainerApiUrl("/api/aim-trainer/discord-share"), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

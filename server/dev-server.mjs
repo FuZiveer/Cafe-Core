@@ -14,11 +14,13 @@ import { purgeAllScrimsMatchStateOnBoot } from "./scrim-queue-store.mjs";
 import { broadcastScrimLobby } from "./scrim-queue-ws.mjs";
 import { handleMatchVoiceApiRequest } from "./match-voice-api.mjs";
 import {
+  getMatchBotStatus,
   isAimShareToDiscordConfigured,
   isMatchBotConfigured,
   MATCH_BOT_KEY_CAFECORE,
   startAllDiscordMatchBots,
-  startDiscordMatchBot
+  startDiscordMatchBot,
+  warnCafeCoreBotEnvGaps
 } from "./discord-match-bot.mjs";
 import { handleAimShareApiRequest } from "./discord-aim-share-api.mjs";
 import { usesUpstashRedis } from "./upstash-redis.mjs";
@@ -165,25 +167,44 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`  Local:  http://127.0.0.1:${PORT}`);
   if (origin !== `http://127.0.0.1:${PORT}`) console.log(`  Public: ${origin}`);
   console.log("Discord sign-in: configure OAuth env on Render (client id, secret, redirect URI)");
+  warnCafeCoreBotEnvGaps();
+  const logCafeCoreBotBootStatus = () => {
+    const cafe = getMatchBotStatus().bots?.cafecore;
+    if (!cafe?.tokenConfigured && !process.env.DISCORD_CAFECORE_BOT_TOKEN?.trim()) return;
+    if (cafe?.ready) {
+      console.log(`[match-bot:cafecore] Online as ${cafe.botUsername || "bot"}`);
+      return;
+    }
+    if (cafe?.lastError) {
+      console.error(`[match-bot:cafecore] Not online — ${cafe.lastError}`);
+      return;
+    }
+    if (!cafe?.guildIdConfigured) {
+      console.warn("[match-bot:cafecore] Not started — guild id env missing (DISCORD_CAFECORE_GUILD_ID)");
+      return;
+    }
+    console.warn("[match-bot:cafecore] Not online yet — check token and Render logs");
+  };
   if (isMatchBotConfigured()) {
     console.log("[match-bot] Env present — starting Discord gateway connection on boot");
     void startAllDiscordMatchBots()
       .then(() => {
         console.log("[match-bot] Boot startup finished for all configured match bots");
+        logCafeCoreBotBootStatus();
       })
       .catch((err) => {
         console.error("[match-bot] Boot startup error:", err?.message || err);
+        logCafeCoreBotBootStatus();
       });
   } else if (isAimShareToDiscordConfigured(MATCH_BOT_KEY_CAFECORE)) {
     console.log("[match-bot] Cafe Core aim share — starting Discord gateway on boot");
     void startDiscordMatchBot(MATCH_BOT_KEY_CAFECORE)
       .then((c) => {
-        if (c?.isReady?.()) {
-          console.log("[match-bot:cafecore] Online (aim trainer share)");
-        }
+        logCafeCoreBotBootStatus();
       })
       .catch((err) => {
         console.error("[match-bot:cafecore] Boot startup error:", err?.message || err);
+        logCafeCoreBotBootStatus();
       });
   } else {
     console.warn(

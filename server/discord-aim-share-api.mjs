@@ -45,12 +45,32 @@ export async function handleAimShareApiRequest(req, res, url, cfg) {
   const pathname = url.pathname;
   if (pathname !== "/api/aim-trainer/discord-share") return false;
 
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.origin;
+    if (origin && cfg.corsOrigins?.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Vary", "Origin");
+      res.writeHead(204);
+      res.end();
+      return true;
+    }
+    res.writeHead(403);
+    res.end();
+    return true;
+  }
+
   applyCors(req, res, cfg);
 
   if (req.method === "GET") {
     const botKey = MATCH_BOT_KEY_CAFECORE;
     const botConfigured = isMatchBotConfigured(botKey);
     const channelConfigured = Boolean(getAimShareChannelId(botKey));
+    if (botConfigured && !isMatchBotReady(botKey)) {
+      await startDiscordMatchBot(botKey).catch(() => null);
+    }
     sendJson(res, 200, {
       enabled: isAimShareToDiscordConfigured(botKey),
       botKey,
@@ -138,7 +158,11 @@ export async function handleAimShareApiRequest(req, res, url, cfg) {
           : code === "aim_share_channel_not_found"
             ? 503
             : 500;
-    sendJson(res, status, { error: code });
+    const hint =
+      code === "bot_not_ready"
+        ? "Cafe Core bot is offline — redeploy with DISCORD_CAFECORE_BOT_TOKEN + DISCORD_CAFECORE_GUILD_ID, then wake the site"
+        : undefined;
+    sendJson(res, status, { error: code, ...(hint ? { hint } : {}) });
   }
   return true;
 }

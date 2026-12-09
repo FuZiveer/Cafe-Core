@@ -33,14 +33,43 @@ function getBotRuntime(botKey) {
   return botRuntimes.get(key);
 }
 
+function readCafeCoreGuildId() {
+  return (
+    process.env.DISCORD_CAFECORE_GUILD_ID?.trim() ||
+    process.env.DISCORD_GUILD_ID_CAFECORE?.trim() ||
+    process.env.DISCORD_GUILD_ID_2?.trim() ||
+    ""
+  );
+}
+
 function readMatchBotEnv(baseName, botKey) {
   const key = normalizeMatchBotKey(botKey);
   if (key === MATCH_BOT_KEY_CAFECORE) {
+    if (baseName === "DISCORD_GUILD_ID") {
+      const guildId = readCafeCoreGuildId();
+      if (guildId) return guildId;
+    }
     const named = process.env[`${baseName}_CAFECORE`]?.trim();
     const legacy = process.env[`${baseName}_2`]?.trim();
     return named || legacy || "";
   }
   return process.env[baseName]?.trim() || "";
+}
+
+export function warnCafeCoreBotEnvGaps() {
+  const token = discordBotTokenForKey(MATCH_BOT_KEY_CAFECORE);
+  const guildId = readCafeCoreGuildId();
+  const channelId = getAimShareChannelId(MATCH_BOT_KEY_CAFECORE);
+  if (token && !guildId) {
+    console.warn(
+      "[match-bot:cafecore] Bot token is set but guild id is missing — add DISCORD_CAFECORE_GUILD_ID (server id), then redeploy"
+    );
+  }
+  if (token && guildId && !channelId) {
+    console.warn(
+      "[match-bot:cafecore] Aim share channel id missing — add DISCORD_CAFECORE_AIM_SHARE_CHANNEL_ID to post scores"
+    );
+  }
 }
 
 export function normalizeMatchBotKey(raw) {
