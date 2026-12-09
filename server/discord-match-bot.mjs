@@ -14,7 +14,7 @@ export const MATCH_BOT_KEY_DEFAULT = "default";
 export const MATCH_BOT_KEY_CAFECORE = "cafecore";
 const MATCH_BOT_KEYS = [MATCH_BOT_KEY_DEFAULT, MATCH_BOT_KEY_CAFECORE];
 
-/** @type {Map<string, { client: import("discord.js").Client | null, botReady: Promise<import("discord.js").Client> | null, botStartPromise: Promise<import("discord.js").Client | null> | null, botLoggedIn: boolean, lastBotError: string | null }>} */
+
 const botRuntimes = new Map();
 
 function createBotRuntime() {

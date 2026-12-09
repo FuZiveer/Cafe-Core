@@ -18,11 +18,13 @@
     "mpr-tester": "pages/mpr-tester.html",
     "keyboard-checker": "pages/keyboard-checker.html",
     "wifi-speed": "pages/wifi-speed.html",
+    "mouse-compare": "pages/mouse-compare.html",
     scrims: "pages/scrims.html"
   });
   const htmlCache = new Map();
   const mountPromises = new Map();
   const preparePromises = new Map();
+  const dependencyWarmPromises = new Map();
   const chunkLoadPromises = new Map();
   const loadedScripts = new Set();
   const scriptLoadPromises = new Map();
@@ -122,6 +124,18 @@
     await loadScript("data/black-listed-roster.js");
     await loadScript("js/black-listed.js");
   }
+  function preparePageDependenciesWarm(pageKey) {
+    if (!mainPagePaths[pageKey]) return Promise.resolve();
+    const warmKey = `deps:${pageKey}`;
+    if (dependencyWarmPromises.has(warmKey)) return dependencyWarmPromises.get(warmKey);
+    const promise = preparePageDependencies(pageKey)
+      .catch(() => {})
+      .finally(() => {
+        dependencyWarmPromises.delete(warmKey);
+      });
+    dependencyWarmPromises.set(warmKey, promise);
+    return promise;
+  }
   async function preparePageDependencies(pageKey) {
     if (pageKey === "sensitivity" || pageKey === "edpi") {
       await ensureSensitivityScripts();
@@ -144,6 +158,9 @@
     if (pageKey === "scrims") {
       await ensureScrimsScripts();
     }
+    if (pageKey === "mouse-compare") {
+      await ensureMouseCompareScripts();
+    }
   }
   async function preparePageForMount(pageKey) {
     if (!mainPagePaths[pageKey]) return;
@@ -155,8 +172,10 @@
     if (htmlCache.has(pageKey)) return Promise.resolve();
     const warmKey = `warm:${pageKey}`;
     if (preparePromises.has(warmKey)) return preparePromises.get(warmKey);
-    const promise = fetchPageHtml(pageKey).catch(() => {
-    }).finally(() => {
+    const promise = Promise.all([
+      fetchPageHtml(pageKey).catch(() => {}),
+      preparePageDependenciesWarm(pageKey)
+    ]).finally(() => {
       preparePromises.delete(warmKey);
     });
     preparePromises.set(warmKey, promise);
@@ -170,6 +189,14 @@
   async function ensureWifiSpeedScripts() {
     if (typeof window.initWifiSpeedPage !== "function") {
       await loadScript("js/wifi-speed.js");
+    }
+  }
+  async function ensureMouseCompareScripts() {
+    if (typeof window.MICE_CATALOG === "undefined") {
+      await loadScript("data/mice-catalog.js");
+    }
+    if (typeof window.initMouseComparePage !== "function") {
+      await loadScript("js/mouse-compare.js");
     }
   }
   async function ensureScrimsScripts() {
@@ -295,6 +322,7 @@
     unmountMainPageElement,
     preparePageForMount,
     preparePageForMountWarm,
+    preparePageDependenciesWarm,
     pageKeyFromHash,
     syncLocationHash,
     mainPagePaths

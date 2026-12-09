@@ -18,18 +18,6 @@
       })
     );
   }
-  let topBarWakeupDotsTimer = null;
-  let topBarWakeupDotsPhase = 0;
-  function stopTopBarWakeupDots() {
-    clearInterval(topBarWakeupDotsTimer);
-    topBarWakeupDotsTimer = null;
-  }
-  function tickTopBarWakeupDots() {
-    const dotsEl = document.getElementById("topbar-bl-wakeup-dots");
-    if (!dotsEl) return;
-    topBarWakeupDotsPhase = (topBarWakeupDotsPhase + 1) % 4;
-    dotsEl.textContent = topBarWakeupDotsPhase === 0 ? "" : ".".repeat(topBarWakeupDotsPhase);
-  }
   window.syncTopBarServerWakeup = function syncTopBarServerWakeup() {
     const wrap = document.getElementById("topbar-bl-wakeup");
     if (!wrap) return;
@@ -37,13 +25,10 @@
     wrap.classList.toggle("hidden", !show);
     wrap.setAttribute("aria-hidden", show ? "false" : "true");
     if (!show) {
-      stopTopBarWakeupDots();
+      window.syncCafeApiOfflineBadge?.();
       return;
     }
-    if (!topBarWakeupDotsTimer) {
-      tickTopBarWakeupDots();
-      topBarWakeupDotsTimer = setInterval(tickTopBarWakeupDots, 420);
-    }
+    window.syncCafeApiOfflineBadge?.();
   };
   function setScrimWsConnected(connected) {
     const next = Boolean(connected);

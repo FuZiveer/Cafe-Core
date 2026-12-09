@@ -20,6 +20,7 @@ const PAGE_FILES = {
   "mpr-tester": "pages/mpr-tester.html",
   "keyboard-checker": "pages/keyboard-checker.html",
   "wifi-speed": "pages/wifi-speed.html",
+  "mouse-compare": "pages/mouse-compare.html",
   scrims: "pages/scrims.html"
 };
 function toJsString(value) {

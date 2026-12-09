@@ -23,6 +23,7 @@ import {
   warnCafeCoreBotEnvGaps
 } from "./discord-match-bot.mjs";
 import { handleAimShareApiRequest } from "./discord-aim-share-api.mjs";
+import { handleAimLeaderboardApiRequest } from "./aim-leaderboard-api.mjs";
 import { usesUpstashRedis } from "./upstash-redis.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -125,6 +126,8 @@ const server = http.createServer(async (req, res) => {
     if (handledMatch) return;
     const handledAimShare = await handleAimShareApiRequest(req, res, url, cfg);
     if (handledAimShare) return;
+    const handledAimLeaderboard = await handleAimLeaderboardApiRequest(req, res, url, cfg);
+    if (handledAimLeaderboard) return;
     const handledScrimQueue = await handleScrimQueueApiRequest(req, res, url, cfg);
     if (handledScrimQueue) return;
     const handledNavFlags = await handleNavFlagsApiRequest(req, res, url, cfg);
@@ -140,7 +143,7 @@ const server = http.createServer(async (req, res) => {
 server.on("upgrade", (request, socket, head) => {
   let pathname = "";
   try {
-    pathname = new URL(request.url || "", "http://127.0.0.1").pathname;
+    pathname = new URL(request.url || "", `http://${request.headers.host || `127.0.0.1:${PORT}`}`).pathname;
   } catch {
     socket.destroy();
     return;
@@ -213,10 +216,10 @@ server.listen(PORT, "0.0.0.0", () => {
   }
   if (!usesUpstashRedis()) {
     console.warn(
-      "[cafe] Scrim record is stored on the local filesystem only (data/bl-scrim-record.json). On Render this resets when the service sleeps or redeploys. Set Upstash Redis env vars for durable storage."
+      "[cafe] Scrim record + aim leaderboards use local files only (data/). On Render they reset on sleep/redeploy. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for durable storage."
     );
   } else {
-    console.log("[cafe] Scrim record persistence: Upstash Redis");
+    console.log("[cafe] Durable storage (Upstash): scrim record, scrim queue, aim leaderboards");
     startScrimLobbyRedisFanout();
   }
   if (process.env.SCRIM_KEEP_MATCHES_ON_BOOT === "1") {

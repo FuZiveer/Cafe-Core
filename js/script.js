@@ -47,7 +47,7 @@ const flyoutData = coreFreeze({
     }
 });
 function isMouseCompareNavEnabled() {
-  return navFlags.mouseCompare === true;
+  return navFlags.mouseCompare !== false;
 }
 function isFlyoutNavItemHidden(_itemId) {
   return false;
@@ -68,7 +68,7 @@ const topBarLabels = coreFreeze({
   more: "More"
 });
 let activeFlyoutType = null;
-let navFlags = { scrims: false, mouseCompare: false };
+let navFlags = { scrims: false, mouseCompare: true };
 let activeFlyoutParentBtn = null;
 let flyoutTitleAnimToken = 0;
 let flyoutContentAnimToken = 0;
@@ -148,6 +148,7 @@ const mainPageIds = coreFreeze({
   "mpr-tester": "page-mpr-tester",
   "keyboard-checker": "page-keyboard-checker",
   "wifi-speed": "page-wifi-speed",
+  "mouse-compare": "page-mouse-compare",
   scrims: "page-scrims"
 });
 window.mainPageIds = mainPageIds;
@@ -687,6 +688,9 @@ window.clearMainPageInitState = function clearMainPageInitState(pageKey) {
   }
   if (pageKey === "scrims" && typeof window.teardownScrimsPage === "function") {
     window.teardownScrimsPage();
+  }
+  if (pageKey === "mouse-compare" && typeof window.teardownMouseComparePage === "function") {
+    window.teardownMouseComparePage();
   }
   if (pageKey === "lineups") {
     closeLineupsVideoModal();
@@ -1338,6 +1342,9 @@ window.initMainPage = async function initMainPage(pageKey) {
     case "scrims":
       if (typeof window.initScrimsPage === "function") window.initScrimsPage();
       break;
+    case "mouse-compare":
+      if (typeof window.initMouseComparePage === "function") window.initMouseComparePage();
+      break;
     case "default":
             syncDefaultPageView();
             initHomeFeatureCardTilt();
@@ -1366,7 +1373,7 @@ function mainPageKeyForFlyoutItem(itemId) {
   if (itemId === "tool-mpr") return "mpr-tester";
   if (itemId === "tool-keyboard") return "keyboard-checker";
   if (itemId === "tool-wifi-speed") return "wifi-speed";
-  if (itemId === "tool-mouse-compare") return "default";
+  if (itemId === "tool-mouse-compare") return "mouse-compare";
   if (itemId === "tool-apps") return "apps";
   if (itemId === "mm-scrims") return "scrims";
   if (itemId === "mm-looking-for-team") return "default";
@@ -1459,6 +1466,7 @@ const mainPageKeyToFlyoutItemId = {
   "mpr-tester": "tool-mpr",
   "keyboard-checker": "tool-keyboard",
   "wifi-speed": "tool-wifi-speed",
+  "mouse-compare": "tool-mouse-compare",
   branding: "more-branding",
   fuziveer: "more-fuziveer",
   "black-listed": "more-black-listed",
@@ -1549,7 +1557,7 @@ function warmMainPageCache(pageKey) {
 }
 const SIDEBAR_PREFETCH_PAGES = {
   home: ["default"],
-  tools: ["sensitivity", "edpi", "aim-trainer", "reaction-time", "cps-tester", "mpr-tester", "bottleneck", "keyboard-checker", "wifi-speed", "lineups", "apps"],
+  tools: ["sensitivity", "mouse-compare", "edpi", "aim-trainer", "reaction-time", "cps-tester", "mpr-tester", "bottleneck", "keyboard-checker", "wifi-speed", "lineups", "apps"],
   more: ["branding", "fuziveer", "black-listed", "privacy", "terms"],
   matchmaking: ["scrims"]
 };
@@ -3950,6 +3958,7 @@ function bindToolPicklistMenuScroll(menu) {
   );
 }
 function openToolPicklist(root) {
+  ensureToolPicklistMenuRendered(root);
   window.closeNotificationDropdown?.();
   window.closeDiscordProfileMenu?.();
     const menu = getToolPicklistMenu(root);
@@ -3998,6 +4007,7 @@ function resetToolPicklistRoot(root) {
   clearToolPicklistMenuFixedLayout(root, menu);
   if (menu) delete menu.dataset.picklistOptionsBound;
   delete root.dataset.toolPicklistInit;
+  delete root.dataset.picklistMenuRendered;
   delete root.dataset.picklistLayoutBound;
   root._picklistParts = null;
   root._picklistOnChange = null;
@@ -4005,6 +4015,16 @@ function resetToolPicklistRoot(root) {
   root._picklistMenuHome = null;
   root._picklistRevertId = "";
   root._picklistEditing = false;
+}
+function ensureToolPicklistMenuRendered(root) {
+  if (!root || root.dataset.picklistMenuRendered === "1") return;
+  const parts = root._picklistParts;
+  if (!Array.isArray(parts)) return;
+  const emptyMessage = root._picklistEmptyMessage || "Couldn't find that part";
+  const onChange = root._picklistOnChange;
+  renderToolPicklistMenu(root, parts, emptyMessage);
+  bindToolPicklistMenuOptions(root, parts, onChange);
+  root.dataset.picklistMenuRendered = "1";
 }
 function setToolPicklistValue(root, part) {
     if (!root) return;
@@ -4014,6 +4034,7 @@ function setToolPicklistValue(root, part) {
     input.value = part ? part.name : "";
     input.placeholder = input.getAttribute("data-placeholder") || input.placeholder;
     }
+  if (root.dataset.picklistMenuRendered !== "1") return;
     getToolPicklistOptions(root).forEach((btn) => {
         const selected = part && btn.dataset.value === part.id;
     btn.classList.toggle("is-selected", selected);
@@ -4071,17 +4092,23 @@ function updateToolPicklistOptions(root, parts, selectedId) {
     const emptyMessage = root._picklistEmptyMessage || "Couldn't find that part";
     root._picklistParts = parts;
     closeAllToolPicklists();
-    renderToolPicklistMenu(root, parts, emptyMessage);
-    bindToolPicklistMenuOptions(root, parts, onChange);
     let selected = null;
     if (selectedId) {
         selected = parts.find((p) => p.id === selectedId) || null;
     } else if (parts.some((p) => p.id === LINEUPS_FILTER_ALL_VALUE)) {
         selected = parts.find((p) => p.id === LINEUPS_FILTER_ALL_VALUE) || null;
     }
-    setToolPicklistValue(root, selected);
+    if (root.dataset.picklistMenuRendered === "1") {
+      renderToolPicklistMenu(root, parts, emptyMessage);
+      bindToolPicklistMenuOptions(root, parts, onChange);
+      setToolPicklistValue(root, selected);
+      return;
+    }
+    const keepId = selected?.id || root.dataset.value || "";
+    const keep = keepId ? parts.find((p) => p.id === keepId) || null : null;
+    setToolPicklistValue(root, keep);
 }
-function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find that part", liveOnInput = false } = {}) {
+function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find that part", liveOnInput = false, deferMenuRender = false } = {}) {
     if (!root) return;
   if (root.dataset.toolPicklistInit === "1") {
     root._picklistOnChange = onChange;
@@ -4102,8 +4129,13 @@ function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find
     root._picklistEditing = false;
     root._picklistMenuEl = menu;
   if (input.placeholder) input.setAttribute("data-placeholder", input.placeholder);
+  if (deferMenuRender) {
+    root.dataset.picklistMenuRendered = "0";
+  } else {
     renderToolPicklistMenu(root, parts, emptyMessage);
     bindToolPicklistMenuOptions(root, parts, onChange);
+    root.dataset.picklistMenuRendered = "1";
+  }
     bindToolPicklistModalLayout(root);
   input.addEventListener("pointerdown", (event2) => {
     if (event2.button !== 0) return;
@@ -7888,7 +7920,7 @@ function navFlagsApiUrl() {
 function applyNavFlags(next) {
   navFlags = {
     scrims: false,
-    mouseCompare: next?.mouseCompare === true
+    mouseCompare: next?.mouseCompare !== false
   };
   syncAdminSettingsAccess();
   applyEmptyPageNavDisabledState(document);

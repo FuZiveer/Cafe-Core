@@ -1,0 +1,55 @@
+<div id="page-mouse-compare" class="main-page w-full max-w-5xl mx-auto p-8 pb-12">
+                <div class="page-intro mb-8">
+                    <h2 class="text-xl font-bold tracking-widest uppercase text-white">Mouse Compare</h2>
+                    <p class="text-sm text-slate-400 mt-2 tracking-wide">Compares different mice</p>
+                </div>
+                <div class="grid grid-cols-6 gap-3 mb-3">
+                    <div class="sens-games-row col-span-6">
+                        <div class="sens-games-pair grid grid-cols-2 gap-3 relative">
+                            <div class="bottleneck-field bg-matte-900 rounded-lg p-4 flex flex-col gap-3 min-w-0">
+                                <span class="text-sm font-bold tracking-widest uppercase text-white">Mouse A</span>
+                                <div id="mouse-compare-a-pick" class="tool-picklist w-full" data-value="">
+                                    <div class="tool-picklist-control tool-picklist-control--has-icon ui-interactive">
+                                        <i class="ri-search-line tool-picklist-leading-icon" aria-hidden="true"></i>
+                                        <input id="mouse-compare-a-input" type="text" class="tool-picklist-input w-full" placeholder="Search mice…" autocomplete="off" spellcheck="false" aria-label="Mouse A">
+                                        <i class="tool-picklist-chevron fa-solid fa-chevron-down text-xs text-slate-400" aria-hidden="true"></i>
+                                    </div>
+                                    <div id="mouse-compare-a-menu" class="tool-picklist-menu dropdown-closed" role="listbox" aria-label="Mouse A options"></div>
+                                </div>
+                            </div>
+                            <div class="bottleneck-field bg-matte-900 rounded-lg p-4 flex flex-col gap-3 min-w-0">
+                                <span class="text-sm font-bold tracking-widest uppercase text-white">Mouse B</span>
+                                <div id="mouse-compare-b-pick" class="tool-picklist w-full" data-value="">
+                                    <div class="tool-picklist-control tool-picklist-control--has-icon ui-interactive">
+                                        <i class="ri-search-line tool-picklist-leading-icon" aria-hidden="true"></i>
+                                        <input id="mouse-compare-b-input" type="text" class="tool-picklist-input w-full" placeholder="Search mice…" autocomplete="off" spellcheck="false" aria-label="Mouse B">
+                                        <i class="tool-picklist-chevron fa-solid fa-chevron-down text-xs text-slate-400" aria-hidden="true"></i>
+                                    </div>
+                                    <div id="mouse-compare-b-menu" class="tool-picklist-menu dropdown-closed" role="listbox" aria-label="Mouse B options"></div>
+                                </div>
+                            </div>
+                            <button type="button" id="mouse-compare-swap" aria-label="Swap mice" class="sens-swap-btn ui-interactive radius-circle absolute left-1/2 top-1/2 z-30 w-10 h-10 flex items-center justify-center bg-matte-900 border border-matte-800 text-slate-400 focus:outline-none pointer-events-auto">
+                                <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4 4m-4-4l4-4"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-6 gap-3 mouse-compare-output" aria-live="polite">
+                    <section id="mouse-compare-empty-wrap" class="mouse-compare-panel col-span-6 bg-matte-900 rounded-lg p-4 min-w-0">
+                        <p id="mouse-compare-empty" class="mouse-compare-empty">
+                            Select mice you want to compare
+                        </p>
+                    </section>
+                    <p id="mouse-compare-same-warning" class="mouse-compare-same-warning col-span-6 hidden" hidden role="status">Both picks are the same mouse — choose a different one for B.</p>
+                    <div id="mouse-compare-table-wrap" class="col-span-6 grid grid-cols-2 gap-3 mouse-compare-results hidden" hidden>
+                        <div class="mouse-compare-panel bg-matte-900 rounded-lg p-4 flex flex-col gap-0 min-w-0">
+                            <div id="mouse-compare-rows-a" class="mouse-compare-col" role="list" aria-label="Mouse A specs"></div>
+                        </div>
+                        <div class="mouse-compare-panel bg-matte-900 rounded-lg p-4 flex flex-col gap-0 min-w-0">
+                            <div id="mouse-compare-rows-b" class="mouse-compare-col" role="list" aria-label="Mouse B specs"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>

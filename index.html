@@ -139,9 +139,27 @@
                 aria-atomic="true"
                 aria-hidden="true"
             >
-                <span class="topbar-bl-wakeup__text text-xs font-bold tracking-widest uppercase whitespace-nowrap">
-                    <span>Server is waking up</span><span id="topbar-bl-wakeup-dots" class="topbar-bl-wakeup__dots" aria-hidden="true"></span>
+                <span class="topbar-server-status-chip" role="status">
+                    <span class="topbar-server-status-chip__loader" aria-hidden="true"></span>
+                    <span class="topbar-bl-wakeup__label">Server is waking up</span>
                 </span>
+            </div>
+            <div
+                id="topbar-cafe-api-status"
+                class="topbar-cafe-api-status pointer-events-none absolute inset-0 z-[15] hidden items-center justify-center"
+                aria-live="polite"
+                aria-hidden="true"
+                hidden
+            >
+                <button
+                    type="button"
+                    id="cafe-api-offline-badge"
+                    class="cafe-api-offline-badge topbar-server-status-chip ui-interactive pointer-events-auto"
+                    role="status"
+                >
+                    <i class="fa-solid fa-xmark topbar-server-status-chip__icon" aria-hidden="true"></i>
+                    <span class="cafe-api-offline-badge__label">Server unavailable</span>
+                </button>
             </div>
             <div class="flex items-center min-w-0 flex-1 overflow-hidden relative z-10 gap-2">
                 <button type="button" id="mobile-menu-btn" class="mobile-menu-btn topbar-action-btn ui-interactive w-9 h-9 rounded-lg items-center justify-center text-slate-400 hover:text-redneon-500 hover:bg-matte-800 shrink-0" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
@@ -302,6 +320,13 @@
                             <span class="lazer-slider" aria-hidden="true"></span>
                         </label>
                     </div>
+                    <div class="settings-row bg-matte-950 rounded-lg p-4 flex items-center justify-between gap-4">
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold tracking-widest uppercase text-white">Navigation tour</p>
+                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Replay the 5-step walkthrough for sidebar, tools, and flyouts.</p>
+                        </div>
+                        <button type="button" id="settings-replay-tour" class="cafe-product-tour-next ui-interactive shrink-0">Replay</button>
+                    </div>
                 </div>
                 <div id="settings-section-sound" class="settings-modal-section space-y-3 hidden" data-settings-section="sound" hidden>
                     <div class="settings-row bg-matte-950 rounded-lg p-4 flex flex-col gap-3">
@@ -327,7 +352,6 @@
                         </div>
                     </div>
                 </div>
-                <div id="settings-section-admin" class="settings-modal-section space-y-3 hidden" data-settings-section="admin" hidden></div>
                 </div>
             </div>
             </div>
@@ -341,10 +365,6 @@
                     <button type="button" class="settings-tab-btn ui-interactive" data-settings-tab="sound" aria-selected="false">
                         <i class="fa-solid fa-volume-high settings-tab-btn-icon" aria-hidden="true"></i>
                         <span class="settings-tab-btn-label">Sound</span>
-                    </button>
-                    <button type="button" class="settings-tab-btn ui-interactive hidden" data-settings-tab="admin" aria-selected="false" hidden>
-                        <i class="fa-solid fa-shield-halved settings-tab-btn-icon" aria-hidden="true"></i>
-                        <span class="settings-tab-btn-label">Admin</span>
                     </button>
                 </div>
             </nav>
@@ -464,7 +484,9 @@
     <script src="js/cafe-core.js" defer></script>
     <script src="js/bl-scrim-digit.js" defer></script>
     <script src="js/page-loader.js" defer></script>
+    <script src="js/cafe-product-tour.js" defer></script>
     <script src="js/auth-config.js" defer></script>
+    <script src="js/cafe-api-status.js" defer></script>
     <script src="js/discord-auth.js" defer></script>
     <script src="js/bl-api-client.js" defer></script>
     <script src="js/auth-ui-guard.js" defer></script>
