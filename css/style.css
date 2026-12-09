@@ -6018,7 +6018,7 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
 .aim-trainer-results-menu button {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     width: 100%;
     min-width: 0;
     height: 2.5rem;
@@ -6032,7 +6032,7 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    text-align: center;
+    text-align: left;
   transition:
     color var(--motion-duration) var(--motion-ease),
         background-color var(--motion-duration) var(--motion-ease);
