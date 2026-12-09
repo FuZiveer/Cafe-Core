@@ -5991,15 +5991,14 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
 .aim-trainer-results-menu {
     position: absolute;
     left: 0;
-    right: 0;
     top: calc(100% + 0.35rem);
-    width: 100%;
+    width: max-content;
+    max-width: min(100vw - 2rem, 22rem);
     box-sizing: border-box;
     transform: translateY(-4px);
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    min-width: 0;
     padding: 0.5rem;
   border: var(--ui-panel-border);
   border-radius: var(--radius-ui);
@@ -6020,7 +6019,7 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
     align-items: center;
     justify-content: flex-start;
     width: 100%;
-    min-width: 0;
+    white-space: nowrap;
     height: 2.5rem;
     padding: 0 1rem;
     box-sizing: border-box;
