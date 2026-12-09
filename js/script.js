@@ -3705,7 +3705,93 @@ function toolPicklistPartMatchesQuery(part, query) {
   ].filter(Boolean);
   return tokens.every((token) => fields.some((field) => field.includes(token)));
 }
+const TOOL_PICKLIST_LARGE_LIST_MIN = 150;
+const TOOL_PICKLIST_LARGE_MAX_VISIBLE = 80;
+
+function toolPicklistPartsMatchingQuery(parts, query, maxVisible = TOOL_PICKLIST_LARGE_MAX_VISIBLE) {
+  const q = String(query ?? "").trim();
+  if (!q || !Array.isArray(parts)) return [];
+  const out = [];
+  for (const part of parts) {
+    if (toolPicklistPartMatchesQuery(part, q)) {
+      out.push(part);
+      if (out.length >= maxVisible) break;
+    }
+  }
+  return out;
+}
+function mountToolPicklistSearchPrompt(viewport, message) {
+  if (!viewport) return;
+  viewport.innerHTML = "";
+  const el = document.createElement("div");
+  el.className = "tool-picklist-empty tool-picklist-search-prompt";
+  el.setAttribute("role", "status");
+  el.textContent = message;
+  viewport.appendChild(el);
+}
+function toolPicklistOptionMarkup(part) {
+  const searchAttr = part.searchText ? ` data-search="${escapeHtmlAttr(part.searchText)}"` : "";
+  const ariaLabel = part.ariaLabel ? ` aria-label="${escapeHtmlAttr(part.ariaLabel)}"` : "";
+  const body = part.labelHtml != null ? part.labelHtml : part.name;
+  return `
+        <button type="button" class="tool-picklist-option ui-interactive w-full text-left px-4 h-11 flex items-center text-sm font-semibold tracking-wide text-slate-300 hover:text-white hover:bg-matte-800 rounded-lg" data-value="${escapeHtmlAttr(part.id)}" role="option" aria-selected="false"${searchAttr}${ariaLabel}>
+            ${body}
+        </button>
+    `;
+}
+function paintToolPicklistMenuOptions(root, parts, emptyMessage) {
+  const menu = getToolPicklistMenu(root);
+  if (!menu) return;
+  const viewport = ensureToolPicklistMenuViewport(menu);
+  viewport.innerHTML = parts.map((part) => toolPicklistOptionMarkup(part)).join("");
+  let emptyEl = viewport.querySelector(".tool-picklist-empty");
+  if (!emptyEl) {
+    emptyEl = document.createElement("div");
+    emptyEl.className = "tool-picklist-empty hidden";
+    emptyEl.setAttribute("role", "status");
+    viewport.appendChild(emptyEl);
+  }
+  emptyEl.textContent = emptyMessage;
+  emptyEl.classList.toggle("hidden", parts.length > 0);
+  bindToolPicklistMenuScroll(menu);
+  syncToolPicklistEmptyState(root, root.querySelector(".tool-picklist-input")?.value ?? "");
+  delete menu._picklistHitTestScrollTop;
+  syncToolPicklistOptionHitTesting(menu, { force: true });
+  if (root.classList.contains("is-open")) syncToolPicklistMenuLayout(root);
+}
+function filterToolPicklistOptionsLarge(root, query) {
+  const menu = getToolPicklistMenu(root);
+  if (!menu) return;
+  const viewport = ensureToolPicklistMenuViewport(menu);
+  const parts = root._picklistParts || [];
+  const emptyMessage = root._picklistEmptyMessage || "Couldn't find that part";
+  const prompt = root._picklistSearchPrompt || "Type to search\u2026";
+  const q = String(query ?? "").trim();
+  if (!q) {
+    mountToolPicklistSearchPrompt(viewport, prompt);
+    delete menu._picklistHitTestScrollTop;
+    if (root.classList.contains("is-open")) syncToolPicklistMenuLayout(root);
+    return;
+  }
+  const matches = toolPicklistPartsMatchingQuery(parts, q);
+  if (!matches.length) {
+    viewport.innerHTML = "";
+    const emptyEl = document.createElement("div");
+    emptyEl.className = "tool-picklist-empty";
+    emptyEl.setAttribute("role", "status");
+    emptyEl.textContent = emptyMessage;
+    viewport.appendChild(emptyEl);
+    delete menu._picklistHitTestScrollTop;
+    if (root.classList.contains("is-open")) syncToolPicklistMenuLayout(root);
+    return;
+  }
+  paintToolPicklistMenuOptions(root, matches, emptyMessage);
+}
 function filterToolPicklistOptions(root, query) {
+  if (root?._picklistLargeList) {
+    filterToolPicklistOptionsLarge(root, query);
+    return;
+  }
   const q = String(query ?? "").trim();
     getToolPicklistOptions(root).forEach((btn) => {
     btn.classList.toggle("is-filtered-out", q.length > 0 && !toolPicklistOptionMatchesQuery(btn, q));
@@ -4022,8 +4108,13 @@ function ensureToolPicklistMenuRendered(root) {
   if (!Array.isArray(parts)) return;
   const emptyMessage = root._picklistEmptyMessage || "Couldn't find that part";
   const onChange = root._picklistOnChange;
-  renderToolPicklistMenu(root, parts, emptyMessage);
   bindToolPicklistMenuOptions(root, parts, onChange);
+  if (root._picklistLargeList) {
+    root.dataset.picklistMenuRendered = "1";
+    filterToolPicklistOptionsLarge(root, root.querySelector(".tool-picklist-input")?.value ?? "");
+    return;
+  }
+  renderToolPicklistMenu(root, parts, emptyMessage);
   root.dataset.picklistMenuRendered = "1";
 }
 function setToolPicklistValue(root, part) {
@@ -4063,35 +4154,14 @@ function bindToolPicklistMenuOptions(root, parts, onChange) {
     });
 }
 function renderToolPicklistMenu(root, parts, emptyMessage) {
-    const menu = getToolPicklistMenu(root);
-    if (!menu) return;
-  const viewport = ensureToolPicklistMenuViewport(menu);
-  viewport.innerHTML = parts.map((part) => {
-    const searchAttr = part.searchText ? ` data-search="${escapeHtmlAttr(part.searchText)}"` : "";
-    const ariaLabel = part.ariaLabel ? ` aria-label="${escapeHtmlAttr(part.ariaLabel)}"` : "";
-        const body = part.labelHtml != null ? part.labelHtml : part.name;
-        return `
-        <button type="button" class="tool-picklist-option ui-interactive w-full text-left px-4 h-11 flex items-center text-sm font-semibold tracking-wide text-slate-300 hover:text-white hover:bg-matte-800 rounded-lg" data-value="${escapeHtmlAttr(part.id)}" role="option" aria-selected="false"${searchAttr}${ariaLabel}>
-            ${body}
-        </button>
-    `;
-  }).join("");
-  const emptyEl = document.createElement("div");
-  emptyEl.className = "tool-picklist-empty hidden";
-  emptyEl.setAttribute("role", "status");
-    emptyEl.textContent = emptyMessage;
-    viewport.appendChild(emptyEl);
-    bindToolPicklistMenuScroll(menu);
-  syncToolPicklistEmptyState(root, "");
-  delete menu._picklistHitTestScrollTop;
-  syncToolPicklistOptionHitTesting(menu, { force: true });
+  paintToolPicklistMenuOptions(root, parts, emptyMessage);
 }
-function updateToolPicklistOptions(root, parts, selectedId) {
+function updateToolPicklistOptions(root, parts, selectedId, { keepOpen = false } = {}) {
     if (!root) return;
     const onChange = root._picklistOnChange;
     const emptyMessage = root._picklistEmptyMessage || "Couldn't find that part";
     root._picklistParts = parts;
-    closeAllToolPicklists();
+    if (!keepOpen) closeAllToolPicklists();
     let selected = null;
     if (selectedId) {
         selected = parts.find((p) => p.id === selectedId) || null;
@@ -4099,6 +4169,11 @@ function updateToolPicklistOptions(root, parts, selectedId) {
         selected = parts.find((p) => p.id === LINEUPS_FILTER_ALL_VALUE) || null;
     }
     if (root.dataset.picklistMenuRendered === "1") {
+      if (root._picklistLargeList) {
+        filterToolPicklistOptions(root, root.querySelector(".tool-picklist-input")?.value ?? "");
+        setToolPicklistValue(root, selected);
+        return;
+      }
       renderToolPicklistMenu(root, parts, emptyMessage);
       bindToolPicklistMenuOptions(root, parts, onChange);
       setToolPicklistValue(root, selected);
@@ -4108,7 +4183,14 @@ function updateToolPicklistOptions(root, parts, selectedId) {
     const keep = keepId ? parts.find((p) => p.id === keepId) || null : null;
     setToolPicklistValue(root, keep);
 }
-function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find that part", liveOnInput = false, deferMenuRender = false } = {}) {
+function initToolPicklist(root, parts, {
+  onChange,
+  emptyMessage = "Couldn't find that part",
+  liveOnInput = false,
+  deferMenuRender = false,
+  searchPrompt = "Type to search\u2026",
+  largeList = false
+} = {}) {
     if (!root) return;
   if (root.dataset.toolPicklistInit === "1") {
     root._picklistOnChange = onChange;
@@ -4125,6 +4207,8 @@ function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find
     root._picklistOnChange = onChange;
     root._picklistLiveOnInput = liveOnInput;
     root._picklistEmptyMessage = emptyMessage;
+    root._picklistSearchPrompt = searchPrompt;
+    root._picklistLargeList = Boolean(largeList || (Array.isArray(parts) && parts.length >= TOOL_PICKLIST_LARGE_LIST_MIN));
   root._picklistRevertId = "";
     root._picklistEditing = false;
     root._picklistMenuEl = menu;
@@ -4200,7 +4284,9 @@ function initToolPicklist(root, parts, { onChange, emptyMessage = "Couldn't find
       const active = menu.querySelector(".tool-picklist-option.is-active:not(.is-filtered-out)");
             if (active) {
         event2.preventDefault();
-                commitToolPicklistOption(root, parts, active, onChange);
+        const activeParts = root._picklistParts || parts;
+        const activeOnChange = root._picklistOnChange || onChange;
+                commitToolPicklistOption(root, activeParts, active, activeOnChange);
             }
         }
     });

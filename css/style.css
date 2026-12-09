@@ -3195,7 +3195,8 @@ html.reduce-motion #bl-roster-player-modal-reload i.bl-roster-modal-reload-icon-
     text-decoration: none;
 }
 .legal-page .about-section.legal-accordion,
-.home-hub-accordions .about-section.legal-accordion {
+.home-hub-accordions .about-section.legal-accordion,
+#page-mouse-compare .about-section.legal-accordion {
   --legal-accordion-chamfer: 1.25rem;
   --ui-chamfer-cut: var(--legal-accordion-chamfer);
   --legal-accordion-border: var(--ui-border-color);
@@ -3209,11 +3210,13 @@ html.reduce-motion #bl-roster-player-modal-reload i.bl-roster-modal-reload-icon-
   transition: background-color var(--motion-duration) var(--motion-ease);
 }
 .legal-page .about-section.legal-accordion,
-.home-hub-accordions .about-section.legal-accordion {
+.home-hub-accordions .about-section.legal-accordion,
+#page-mouse-compare .about-section.legal-accordion {
   --legal-accordion-motion-duration: var(--motion-duration);
 }
 .legal-page .about-section.legal-accordion::after,
-.home-hub-accordions .about-section.legal-accordion::after {
+.home-hub-accordions .about-section.legal-accordion::after,
+#page-mouse-compare .about-section.legal-accordion::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -3224,12 +3227,14 @@ html.reduce-motion #bl-roster-player-modal-reload i.bl-roster-modal-reload-icon-
   transition: box-shadow var(--motion-duration) var(--motion-ease);
 }
 .legal-page .about-section.legal-accordion > *,
-.home-hub-accordions .about-section.legal-accordion > * {
+.home-hub-accordions .about-section.legal-accordion > *,
+#page-mouse-compare .about-section.legal-accordion > * {
   position: relative;
   z-index: 2;
 }
 .legal-page .about-section.legal-accordion:hover,
-.home-hub-accordions .about-section.legal-accordion:hover {
+.home-hub-accordions .about-section.legal-accordion:hover,
+#page-mouse-compare .about-section.legal-accordion:hover {
   --legal-accordion-border: #26262b;
   background-color: #26262b;
 }
@@ -4819,6 +4824,10 @@ html.reduce-motion .lineups-player-volume-tooltip {
     font-weight: 600;
     letter-spacing: 0.025em;
     color: #94a3b8;
+}
+.tool-picklist-search-prompt {
+    text-align: center;
+    font-weight: 500;
 }
 .tool-picklist-chevron {
     position: absolute;
@@ -6411,14 +6420,22 @@ html.reduce-motion #cafe-product-tour-hole {
 .mouse-compare-panel {
   min-height: 0;
 }
-#page-mouse-compare #mouse-compare-table-wrap > .mouse-compare-panel {
-  border-top: none;
-  border-bottom: none;
+.mouse-compare-results-single {
+  min-width: 0;
 }
-.mouse-compare-col {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+#page-mouse-compare #mouse-compare-results {
+  background-color: var(--matte-900);
+  border-radius: var(--radius-ui);
+}
+#page-mouse-compare .mouse-compare-accordion--section.about-section.legal-accordion {
+  padding: 1.5rem;
+}
+#page-mouse-compare .mouse-compare-pair-grid {
+  width: 100%;
+}
+#page-mouse-compare .mouse-compare-pair-col .mouse-compare-spec {
+  width: 100%;
+  box-sizing: border-box;
 }
 #mouse-compare-empty-wrap.mouse-compare-panel {
   min-height: 0;
@@ -6449,21 +6466,21 @@ html.reduce-motion #cafe-product-tour-hole {
   display: none;
 }
 .mouse-compare-results.hidden,
-.mouse-compare-results[hidden],
-.mouse-compare-table-wrap.hidden,
-.mouse-compare-table-wrap[hidden] {
+.mouse-compare-results[hidden] {
   display: none;
 }
-.mouse-compare-section {
-  margin: 1rem 0 0.35rem;
-  padding: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #64748b;
-  text-align: left;
+#page-mouse-compare .mouse-compare-accordion.about-section.legal-accordion {
+  background-color: #0a0a0c;
 }
-.mouse-compare-section:first-child {
-  margin-top: 0;
+#page-mouse-compare .mouse-compare-accordion.about-section.legal-accordion:hover {
+  background-color: #0a0a0c;
+  --legal-accordion-border: #26262b;
+}
+#page-mouse-compare .mouse-compare-accordion .legal-accordion-heading {
+  margin: 0;
+}
+#page-mouse-compare .mouse-compare-accordion-body {
+  gap: 0.35rem;
 }
 .mouse-compare-spec {
   --mouse-compare-spec-chamfer: 0.5rem;
@@ -6529,25 +6546,6 @@ html.reduce-motion #cafe-product-tour-hole {
 .mouse-compare-spec__val--worse {
   color: #fda4af;
   font-weight: 500;
-}
-.mouse-compare-spec__delta {
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  font-weight: 500;
-}
-.mouse-compare-spec__delta--same {
-  color: #94a3b8;
-}
-.mouse-compare-spec__delta--better {
-  color: #86efac;
-}
-.mouse-compare-spec__delta--worse {
-  color: #fda4af;
-}
-@media (max-width: 640px) {
-  #mouse-compare-table-wrap {
-    grid-template-columns: 1fr;
-  }
 }
 .aim-trainer-search-control {
     position: relative;

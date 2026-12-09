@@ -26,17 +26,6 @@
     return `${value}${suffix || ""}`;
   }
 
-  function deltaShort(a, b, suffix) {
-    if (a == null || b == null || Number.isNaN(a) || Number.isNaN(b)) return "";
-    if (typeof a === "string" || typeof b === "string") return "";
-    const diff = b - a;
-    if (diff === 0) return "";
-    const abs = Math.abs(diff);
-    const rounded = Number.isInteger(abs) ? String(abs) : abs.toFixed(1);
-    const sign = diff > 0 ? "+" : "−";
-    return `${sign}${rounded}${suffix || ""}`;
-  }
-
   function compareOutcome(self, other, bias) {
     if (!bias || self == null || other == null || Number.isNaN(self) || Number.isNaN(other)) return null;
     if (self === other) return null;
@@ -46,85 +35,80 @@
 
   const SPEC_GROUPS = [
     {
+      id: "performance",
       title: "Performance",
       rows: [
         {
           key: "weightG",
           label: "Weight",
           format: (v) => formatNum(v, " g"),
-          deltaSuffix: " g",
           compareBias: "lower"
         },
         {
           key: "sensor",
           label: "Sensor",
-          format: (v) => v || "—",
-          deltaSuffix: null
+          format: (v) => v || "—"
         },
         {
           key: "maxDpi",
           label: "Max DPI",
           format: (v) => formatNum(v, ""),
-          deltaSuffix: "",
           compareBias: "higher"
         },
         {
           key: "maxPollingHz",
           label: "Max polling",
           format: (v) => formatNum(v, " Hz"),
-          deltaSuffix: " Hz",
           compareBias: "higher"
         }
       ]
     },
     {
+      id: "design",
       title: "Design",
       rows: [
         {
           key: "connection",
           label: "Connection",
-          format: (v) => v || "—",
-          deltaSuffix: null
+          format: (v) => v || "—"
         },
         {
           key: "shape",
           label: "Shape",
-          format: (v) => v || "—",
-          deltaSuffix: null
+          format: (v) => v || "—"
         },
         {
           key: "buttons",
           label: "Buttons",
           format: (v) => formatNum(v, ""),
-          deltaSuffix: "",
           compareBias: "higher"
         }
       ]
     },
     {
+      id: "dimensions",
       title: "Dimensions",
       rows: [
         {
           key: "lengthMm",
           label: "Length",
-          format: (v) => formatNum(v, " mm"),
-          deltaSuffix: " mm"
+          format: (v) => formatNum(v, " mm")
         },
         {
           key: "widthMm",
           label: "Width",
-          format: (v) => formatNum(v, " mm"),
-          deltaSuffix: " mm"
+          format: (v) => formatNum(v, " mm")
         },
         {
           key: "heightMm",
           label: "Height",
-          format: (v) => formatNum(v, " mm"),
-          deltaSuffix: " mm"
+          format: (v) => formatNum(v, " mm")
         }
       ]
     }
   ];
+
+  const openCompareSections = new Set();
 
   function escapeHtml(text) {
     return String(text)
@@ -141,29 +125,99 @@
     if (show) el.removeAttribute("hidden");
   }
 
-  function renderSpecColumn(mouse, other, side) {
+  function syncCompareAccordionPanel(section, open) {
+    const trigger = section.querySelector(".legal-accordion-trigger");
+    const panelId = trigger?.getAttribute("aria-controls");
+    const panel = panelId
+      ? document.getElementById(panelId)
+      : section.querySelector(":scope > .legal-accordion-panel");
+    if (trigger) trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (panel) {
+      panel.setAttribute("aria-hidden", open ? "false" : "true");
+      if (open) panel.removeAttribute("inert");
+      else panel.setAttribute("inert", "");
+    }
+  }
+
+  function syncCompareAccordionOpenState() {
+    document.querySelectorAll("#page-mouse-compare [data-compare-section]").forEach((section) => {
+      const id = section.dataset.compareSection;
+      if (!id) return;
+      const open = openCompareSections.has(id);
+      section.classList.toggle("is-open", open);
+      syncCompareAccordionPanel(section, open);
+    });
+  }
+
+  function toggleCompareSection(sectionId) {
+    if (!sectionId) return;
+    if (openCompareSections.has(sectionId)) openCompareSections.delete(sectionId);
+    else openCompareSections.add(sectionId);
+    syncCompareAccordionOpenState();
+  }
+
+  function bindCompareAccordions() {
+    const page = document.getElementById("page-mouse-compare");
+    if (!page || page.dataset.compareAccordionBound === "1") return;
+    page.dataset.compareAccordionBound = "1";
+    page.addEventListener("click", (event) => {
+      if (event.target.closest("a")) return;
+      const section = event.target.closest(".mouse-compare-accordion");
+      if (!section || !page.contains(section)) return;
+      toggleCompareSection(section.dataset.compareSection);
+    });
+    page.addEventListener("keydown", (event) => {
+      const trigger = event.target.closest(".legal-accordion-trigger");
+      if (!trigger || !page.contains(trigger)) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      const section = trigger.closest(".mouse-compare-accordion");
+      toggleCompareSection(section?.dataset.compareSection);
+    });
+  }
+
+  function renderSpecCell(mouse, other, row) {
+    const raw = mouse[row.key];
+    const rawOther = other[row.key];
+    const outcome = row.compareBias ? compareOutcome(raw, rawOther, row.compareBias) : null;
+    const tone = outcome || "same";
+    const valueHtml = escapeHtml(row.format(raw));
+    return `
+            <div class="mouse-compare-spec mouse-compare-spec--${tone}" role="listitem">
+              <span class="mouse-compare-spec__label">${escapeHtml(row.label)}</span>
+              <span class="mouse-compare-spec__val mouse-compare-spec__val--${tone}">${valueHtml}</span>
+            </div>`;
+  }
+
+  function renderCompareResults(mouseA, mouseB) {
     const html = [];
     for (const group of SPEC_GROUPS) {
-      html.push(`<p class="mouse-compare-section">${escapeHtml(group.title)}</p>`);
+      const panelId = `mouse-compare-${group.id}`;
+      const open = openCompareSections.has(group.id);
+      const colA = [];
+      const colB = [];
       for (const row of group.rows) {
-        const raw = mouse[row.key];
-        const rawOther = other[row.key];
-        const outcome = row.compareBias ? compareOutcome(raw, rawOther, row.compareBias) : null;
-        const tone = outcome || "same";
-        const deltaText =
-          side === "b" && row.deltaSuffix != null
-            ? deltaShort(other[row.key], raw, row.deltaSuffix)
-            : "";
-        const deltaClass = deltaText && outcome ? ` mouse-compare-spec__delta--${outcome}` : "";
-        const deltaHtml = deltaText
-          ? ` <span class="mouse-compare-spec__delta${deltaClass}">${escapeHtml(deltaText)}</span>`
-          : "";
-        html.push(`
-          <div class="mouse-compare-spec mouse-compare-spec--${tone}" role="listitem">
-            <span class="mouse-compare-spec__label">${escapeHtml(row.label)}</span>
-            <span class="mouse-compare-spec__val mouse-compare-spec__val--${tone}">${escapeHtml(row.format(raw))}${deltaHtml}</span>
-          </div>`);
+        colA.push(renderSpecCell(mouseA, mouseB, row));
+        colB.push(renderSpecCell(mouseB, mouseA, row));
       }
+      html.push(
+        `<section class="mouse-compare-accordion about-section legal-accordion mouse-compare-accordion--section p-6${open ? " is-open" : ""}" data-compare-section="${escapeHtml(group.id)}">`,
+        `<h3 class="legal-accordion-heading">`,
+        `<button type="button" class="legal-accordion-trigger ui-interactive" aria-expanded="${open ? "true" : "false"}" aria-controls="${panelId}">`,
+        `<span class="legal-accordion-label">${escapeHtml(group.title)}</span>`,
+        `<i class="fa-solid fa-chevron-down legal-accordion-chevron" aria-hidden="true"></i>`,
+        `</button></h3>`,
+        `<div class="legal-accordion-panel" id="${panelId}" role="region" aria-hidden="${open ? "false" : "true"}"${open ? "" : " inert"}>`,
+        `<div class="legal-accordion-body mouse-compare-accordion-body">`,
+        `<div class="sens-games-pair grid grid-cols-2 gap-3 relative mouse-compare-pair-grid">`,
+        `<div class="flex flex-col gap-3 min-w-0 mouse-compare-pair-col" role="list" aria-label="Mouse A">`,
+        colA.join(""),
+        `</div>`,
+        `<div class="flex flex-col gap-3 min-w-0 mouse-compare-pair-col" role="list" aria-label="Mouse B">`,
+        colB.join(""),
+        `</div>`,
+        `</div></div></div></section>`
+      );
     }
     return html.join("");
   }
@@ -179,8 +233,16 @@
     if (!pickA || !pickB || typeof updateToolPicklistOptions !== "function") return;
     const idA = pickA.dataset.value || "";
     const idB = pickB.dataset.value || "";
-    updateToolPicklistOptions(pickA, partsExcludingPickId(idB), idA);
-    updateToolPicklistOptions(pickB, partsExcludingPickId(idA), idB);
+    const peerA = pickA.dataset.picklistExcludePeer ?? "";
+    const peerB = pickB.dataset.picklistExcludePeer ?? "";
+    if (peerA !== idB) {
+      pickA.dataset.picklistExcludePeer = idB;
+      updateToolPicklistOptions(pickA, partsExcludingPickId(idB), idA, { keepOpen: true });
+    }
+    if (peerB !== idA) {
+      pickB.dataset.picklistExcludePeer = idA;
+      updateToolPicklistOptions(pickB, partsExcludingPickId(idA), idB, { keepOpen: true });
+    }
   }
 
   function renderComparison() {
@@ -190,23 +252,21 @@
     const mouseB = mouseFromPick(pickB);
     const emptyWrap = document.getElementById("mouse-compare-empty-wrap");
     const sameWarn = document.getElementById("mouse-compare-same-warning");
-    const wrap = document.getElementById("mouse-compare-table-wrap");
-    const rowsA = document.getElementById("mouse-compare-rows-a");
-    const rowsB = document.getElementById("mouse-compare-rows-b");
+    const results = document.getElementById("mouse-compare-results");
 
-    if (!emptyWrap || !wrap || !rowsA || !rowsB) return;
+    if (!emptyWrap || !results) return;
 
     const ready = Boolean(mouseA && mouseB);
     const same = ready && mouseA.id === mouseB.id;
 
     setVisible(emptyWrap, !ready);
     setVisible(sameWarn, ready && same);
-    setVisible(wrap, ready && !same);
+    setVisible(results, ready && !same);
 
     if (!ready || same) return;
 
-    rowsA.innerHTML = renderSpecColumn(mouseA, mouseB, "a");
-    rowsB.innerHTML = renderSpecColumn(mouseB, mouseA, "b");
+    results.innerHTML = renderCompareResults(mouseA, mouseB);
+    syncCompareAccordionOpenState();
   }
 
   function swapPicks() {
@@ -233,7 +293,9 @@
       onChange,
       emptyMessage: "Couldn't find that mouse",
       liveOnInput: true,
-      deferMenuRender: true
+      deferMenuRender: true,
+      largeList: true,
+      searchPrompt: "Type to search mice"
     };
     if (typeof initToolPicklistDismiss === "function") initToolPicklistDismiss();
     if (typeof initToolPicklist !== "function") return;
@@ -252,6 +314,7 @@
   }
 
   function mountMouseComparePage() {
+    bindCompareAccordions();
     mountPicklists();
     const swapBtn = document.getElementById("mouse-compare-swap");
     if (swapBtn && swapBtn.dataset.mouseCompareSwapBound !== "1") {
