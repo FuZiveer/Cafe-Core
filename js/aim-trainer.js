@@ -908,19 +908,29 @@
       flashShareButton("Save failed");
     }
   }
+  const AIM_DISCORD_SHARE_LABEL = "Share to server";
+  const AIM_DISCORD_SHARE_SIGN_IN_LABEL = "Sign-in to use this";
   let aimDiscordShareEnabled = false;
   let aimDiscordShareStatus = { botConfigured: false, channelConfigured: false, botReady: false };
+  function isAimDiscordShareSignedIn() {
+    return Boolean(typeof window.getDiscordAuthUser === "function" && window.getDiscordAuthUser());
+  }
+  function updateAimDiscordShareSignInUi() {
+    const item = byId("aim-trainer-share-discord");
+    if (!item) return;
+    const signedIn = isAimDiscordShareSignedIn();
+    item.disabled = !signedIn;
+    item.setAttribute("aria-disabled", signedIn ? "false" : "true");
+    item.textContent = signedIn ? AIM_DISCORD_SHARE_LABEL : AIM_DISCORD_SHARE_SIGN_IN_LABEL;
+  }
   function setAimDiscordShareMenuState(item) {
     if (!item) return;
     item.hidden = false;
-    item.classList.remove("is-pending", "is-unavailable");
-    if (!aimDiscordShareEnabled) item.classList.add("is-unavailable");
+    updateAimDiscordShareSignInUi();
   }
   async function refreshAimDiscordShareOption() {
     const item = byId("aim-trainer-share-discord");
     if (!item) return;
-    item.classList.add("is-pending");
-    item.classList.remove("is-unavailable");
     try {
       const res = await fetch(aimTrainerApiUrl("/api/aim-trainer/discord-share"), { credentials: "include" });
       if (!res.ok) {
@@ -971,13 +981,9 @@
     });
   }
   async function shareResultsToDiscord() {
+    if (!isAimDiscordShareSignedIn()) return;
     if (!aimDiscordShareEnabled) {
       aimDiscordShareSetupToast();
-      return;
-    }
-    const user = typeof window.getDiscordAuthUser === "function" ? window.getDiscordAuthUser() : null;
-    if (!user) {
-      window.CafeCore?.Toast?.show("Sign in with Discord to share");
       return;
     }
     flashShareButton("Sharing…");
@@ -2277,9 +2283,16 @@
       };
       shareBtn?.addEventListener("click", () => {
         const opening = !shareWrap?.classList.contains("is-open");
-        if (opening) void refreshAimDiscordShareOption();
+        if (opening) {
+          updateAimDiscordShareSignInUi();
+          void refreshAimDiscordShareOption();
+        }
         setShareOpen(opening);
       });
+      if (hub.dataset.aimDiscordAuthBound !== "1") {
+        hub.dataset.aimDiscordAuthBound = "1";
+        window.addEventListener("cafe-discord-auth-change", () => updateAimDiscordShareSignInUi());
+      }
       shareMenu?.querySelectorAll("[data-aim-share]").forEach((btn) => {
         btn.addEventListener("click", () => {
           setShareOpen(false);
@@ -2289,6 +2302,7 @@
           else if (mode === "discord") void shareResultsToDiscord();
         });
       });
+      updateAimDiscordShareSignInUi();
       void refreshAimDiscordShareOption();
       document.addEventListener("click", (event) => {
         if (!shareWrap?.contains(event.target)) setShareOpen(false);

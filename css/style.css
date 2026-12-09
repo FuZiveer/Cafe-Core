@@ -6016,32 +6016,38 @@ html.reduce-motion .aim-trainer-settings-range .aim-trainer-range-wrap {
     display: none;
 }
 .aim-trainer-results-menu button {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     width: 100%;
-    padding: 0.5rem 0.75rem;
+    min-width: 0;
+    height: 2.5rem;
+    padding: 0 1rem;
+    box-sizing: border-box;
     border: none;
   border-radius: var(--radius-ui);
     background: transparent;
-    color: #94a3b8;
+    color: #e2e8f0;
     font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    text-align: left;
+    text-align: center;
+  transition:
+    color var(--motion-duration) var(--motion-ease),
+        background-color var(--motion-duration) var(--motion-ease);
 }
 .aim-trainer-results-menu button:hover {
     color: #ff1e43;
     background: rgba(255, 30, 67, 0.08);
 }
-.aim-trainer-results-menu button[data-aim-share="discord"].is-pending {
-    color: #64748b;
-    cursor: wait;
+.aim-trainer-results-menu button:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    color: #e2e8f0;
 }
-.aim-trainer-results-menu button[data-aim-share="discord"].is-unavailable {
-    color: #475569;
-}
-.aim-trainer-results-menu button[data-aim-share="discord"].is-unavailable:hover {
-    color: #94a3b8;
+.aim-trainer-results-menu button:disabled:hover {
+    color: #e2e8f0;
     background: transparent;
 }
 @media (max-width: 767px) {
