@@ -754,13 +754,22 @@
       settings.game = root.dataset.value || DEFAULTS.game;
       notifyChange();
     };
-    if (root.dataset.toolPicklistInit === "1" && typeof updateToolPicklistOptions === "function") {
+    if (typeof window.initGameToolPicklist === "function") {
+      window.initGameToolPicklist(root, parts, {
+        onChange,
+        emptyMessage: "Couldn't find that game"
+      });
+    } else if (root.dataset.toolPicklistInit === "1" && typeof updateToolPicklistOptions === "function") {
       updateToolPicklistOptions(root, parts, root.dataset.value || settings.game);
       root._picklistOnChange = onChange;
     } else {
       initToolPicklist(root, parts, {
-        emptyMessage: "No matching game",
-        onChange
+        emptyMessage: "Couldn't find that game",
+        onChange,
+        liveOnInput: true,
+        deferMenuRender: true,
+        largeList: true,
+        searchPrompt: "Type to search games"
       });
     }
     syncGamePicklistDisplay();

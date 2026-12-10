@@ -48,6 +48,7 @@
                                         </div>
                                         <button type="button" class="glide-selector-option ui-interactive is-selected" data-aim-view="sessions" role="radio" aria-checked="true">Sessions</button>
                                         <button type="button" class="glide-selector-option ui-interactive" data-aim-view="playlist" role="radio" aria-checked="false">Playlist</button>
+                                        <button type="button" class="glide-selector-option ui-interactive" data-aim-view="leaderboard" role="radio" aria-checked="false" aria-label="Leaderboard">Board</button>
                                     </div>
                                 </div>
                             </div>
@@ -56,6 +57,23 @@
                             <div id="aim-trainer-list" class="aim-trainer-list aim-trainer-browser-pane grid grid-cols-1 sm:grid-cols-2" role="list"></div>
                             <p id="aim-trainer-list-empty" class="aim-trainer-list-empty aim-trainer-browser-pane text-sm text-slate-400 tracking-wide text-center py-8" hidden>No drills match your filters.</p>
                             <div id="aim-trainer-playlist" class="aim-trainer-playlist aim-trainer-browser-pane grid grid-cols-1 sm:grid-cols-2" role="list" hidden></div>
+                            <section id="aim-trainer-leaderboard" class="aim-trainer-leaderboard aim-trainer-browser-pane" hidden aria-label="Leaderboard">
+                                <div class="aim-trainer-leaderboard-toolbar mb-4">
+                                    <div class="bottleneck-field bg-matte-900 rounded-lg p-4 min-w-0">
+                                        <span class="text-sm font-bold tracking-widest uppercase text-white">Drill</span>
+                                        <div id="aim-trainer-leaderboard-drill-pick" class="tool-picklist w-full mt-3" data-value="">
+                                            <div class="tool-picklist-control tool-picklist-control--has-icon ui-interactive">
+                                                <i class="ri-search-line tool-picklist-leading-icon" aria-hidden="true"></i>
+                                                <input id="aim-trainer-leaderboard-drill-input" type="text" class="tool-picklist-input w-full" placeholder="Select drill" autocomplete="off" spellcheck="false" aria-label="Leaderboard drill">
+                                                <i class="tool-picklist-chevron fa-solid fa-chevron-down text-xs text-slate-400" aria-hidden="true"></i>
+                                            </div>
+                                            <div id="aim-trainer-leaderboard-drill-menu" class="tool-picklist-menu dropdown-closed" role="listbox" aria-label="Leaderboard drills"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="aim-trainer-leaderboard-rows" class="aim-trainer-leaderboard-rows flex flex-col gap-2" role="list"></div>
+                                <p id="aim-trainer-leaderboard-status" class="text-sm text-slate-400 tracking-wide text-center py-6" hidden></p>
+                            </section>
                         </div>
                     </section>
                     </div>
@@ -98,7 +116,7 @@
                                         <div id="aim-trainer-settings-game-pick" class="tool-picklist w-full" data-value="Valorant">
                                             <div class="tool-picklist-control tool-picklist-control--has-icon ui-interactive">
                                                 <i class="ri-search-line tool-picklist-leading-icon" aria-hidden="true"></i>
-                                                <input id="aim-trainer-settings-game-input" type="text" class="tool-picklist-input w-full" placeholder="Select game" autocomplete="off" spellcheck="false" aria-label="Game">
+                                                <input id="aim-trainer-settings-game-input" type="text" class="tool-picklist-input w-full" placeholder="Search game" autocomplete="off" spellcheck="false" aria-label="Game">
                                                 <i class="tool-picklist-chevron fa-solid fa-chevron-down text-xs text-slate-400" aria-hidden="true"></i>
                                             </div>
                                             <div id="aim-trainer-settings-game-menu" class="tool-picklist-menu dropdown-closed" role="listbox" aria-label="Games"></div>

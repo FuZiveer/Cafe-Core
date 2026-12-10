@@ -177,6 +177,37 @@ function buildSensGamePicklistParts() {
         return { id, name: game.name, score: 0 };
     });
 }
+function gameToolPicklistInitOptions(overrides = {}) {
+  return {
+    emptyMessage: "Couldn't find that game",
+    liveOnInput: true,
+    deferMenuRender: true,
+    largeList: true,
+    searchPrompt: "Type to search games",
+    ...overrides
+  };
+}
+function initGameToolPicklist(root, parts, { onChange, ...overrides } = {}) {
+  if (!root) return;
+  const opts = gameToolPicklistInitOptions(overrides);
+  const wasInited = root.dataset.toolPicklistInit === "1";
+  if (wasInited) {
+    const wasLarge = root._picklistLargeList;
+    root._picklistOnChange = onChange;
+    root._picklistLiveOnInput = opts.liveOnInput;
+    root._picklistEmptyMessage = opts.emptyMessage;
+    root._picklistSearchPrompt = opts.searchPrompt;
+    root._picklistLargeList = true;
+    if (Array.isArray(parts)) root._picklistParts = parts;
+    if (!wasLarge && root.dataset.picklistMenuRendered === "1") {
+      const menu = getToolPicklistMenu(root);
+      delete menu?.dataset.picklistOptionsBound;
+      delete root.dataset.picklistMenuRendered;
+    }
+    return;
+  }
+  initToolPicklist(root, parts, { onChange, ...opts });
+}
 function getSensGameFromPick(root) {
     if (!root) return null;
     const catalog = getSensGamesCatalog();
@@ -497,6 +528,9 @@ function mainPageKeyFromElement(pageEl) {
 function runMainPageInit(pageKey) {
   if (!pageKey || typeof window.initMainPage !== "function") return;
   void window.initMainPage(pageKey);
+  if (typeof window.maybeStartCafeProductTour === "function") {
+    window.maybeStartCafeProductTour();
+  }
 }
 function applyMainPageInstant(nextPage) {
     mainPageAnimToken += 1;
@@ -2101,10 +2135,12 @@ function initGlideSelectorRoot(root, { onChange, valueKey = "resolution" } = {})
       "click",
       () => {
         if (btn.disabled) return;
+        const nextValue = getGlideOptionValue(btn, valueKey) || "";
+        if (nextValue === (root.dataset.value || "")) return;
         const prevIndex = parseInt(root.dataset.glideIndex ?? "0", 10);
-        root.dataset.value = getGlideOptionValue(btn, valueKey) || "";
-            syncGlideSelector(root, { fromIndex: prevIndex });
-            if (onChange) onChange();
+        root.dataset.value = nextValue;
+        syncGlideSelector(root, { fromIndex: prevIndex });
+        if (onChange) onChange();
       },
       { signal: clickAbort.signal }
     );
@@ -3353,9 +3389,8 @@ function initLineupsGamePicklist() {
   const pick = document.getElementById("lineups-game-pick");
   if (!pick || pick.dataset.lineupsGameBound === "1") return;
   pick.dataset.lineupsGameBound = "1";
-  initToolPicklist(pick, buildLineupsGamePicklistParts(), {
-    onChange: () => updateLineupsGamePanel({ resetFilters: true }),
-    emptyMessage: "Couldn't find that game"
+  initGameToolPicklist(pick, buildLineupsGamePicklistParts(), {
+    onChange: () => updateLineupsGamePanel({ resetFilters: true })
   });
 }
 function syncLineupsVideoSearchClearButton() {
@@ -4196,6 +4231,9 @@ function initToolPicklist(root, parts, {
     root._picklistOnChange = onChange;
     if (liveOnInput) root._picklistLiveOnInput = true;
     if (Array.isArray(parts)) root._picklistParts = parts;
+    if (emptyMessage) root._picklistEmptyMessage = emptyMessage;
+    if (searchPrompt) root._picklistSearchPrompt = searchPrompt;
+    if (largeList) root._picklistLargeList = true;
     return;
   }
     const menu = getToolPicklistMenu(root);
@@ -4486,16 +4524,8 @@ function initSensitivityConverter() {
     initToolPicklistDismiss();
     const onChange = () => updateSensitivityConversion();
     const picklistGames = buildSensGamePicklistParts();
-  initToolPicklist(document.getElementById("sens-from-pick"), picklistGames, {
-        onChange,
-    emptyMessage: "Couldn't find that game",
-    liveOnInput: true
-    });
-  initToolPicklist(document.getElementById("sens-to-pick"), picklistGames, {
-        onChange,
-    emptyMessage: "Couldn't find that game",
-    liveOnInput: true
-  });
+  initGameToolPicklist(document.getElementById("sens-from-pick"), picklistGames, { onChange });
+  initGameToolPicklist(document.getElementById("sens-to-pick"), picklistGames, { onChange });
   const valueInput = document.getElementById("sens-from-value");
   const fromDpiInput = document.getElementById("sens-from-dpi");
   const toDpiInput = document.getElementById("sens-to-dpi");
@@ -4566,11 +4596,7 @@ function initEdpiCalculator() {
     initToolPicklistDismiss();
     const onChange = () => updateEdpiCalculation();
     const picklistGames = buildSensGamePicklistParts();
-  initToolPicklist(document.getElementById("edpi-game-pick"), picklistGames, {
-        onChange,
-    emptyMessage: "Couldn't find that game",
-    liveOnInput: true
-    });
+  initGameToolPicklist(document.getElementById("edpi-game-pick"), picklistGames, { onChange });
   const sensInput = document.getElementById("edpi-sens-value");
   const dpiInput = document.getElementById("edpi-dpi-value");
     bindNumericToolFieldLiveUpdate(sensInput, onChange, { allowDecimal: true });
@@ -7103,6 +7129,25 @@ function openFlyout(type, parentBtn) {
   activeFlyoutParentBtn = parentBtn;
   setFlyoutParentChevron(parentBtn, true);
 }
+window.cafeTourShell = {
+  prepareForTour() {
+    if (typeof closeSettingsModal === "function") closeSettingsModal();
+    if (typeof window.closeNotificationDropdown === "function") window.closeNotificationDropdown();
+    if (typeof window.closeDiscordProfileMenu === "function") window.closeDiscordProfileMenu();
+    if (isMobileLayout() && !document.body.classList.contains("mobile-nav-open")) {
+      setMobileNavOpen(true);
+    }
+  },
+  openFlyoutMenu(type) {
+    if (!flyoutData[type]) return;
+    const parentBtn = findNavBtnForSidebarTab(type);
+    if (!parentBtn) return;
+    openFlyout(type, parentBtn);
+  },
+  closeFlyoutMenu() {
+    if (isFlyoutPanelOpen()) closeFlyout();
+  }
+};
 function closeFlyout() {
   const flyout = document.getElementById("flyout-panel");
   const parentBtn = activeFlyoutParentBtn;
@@ -8070,6 +8115,13 @@ function initSettingsModal() {
     }
     initSettingsUiSoundGlide();
     initSettingsUiRefreshGlide();
+  const replayTourBtn = document.getElementById("settings-replay-tour");
+  replayTourBtn?.addEventListener("click", () => {
+    closeSettingsModal();
+    if (typeof window.startCafeProductTour === "function") {
+      window.startCafeProductTour({ force: true });
+    }
+  });
 }
 function initModalEscapeClose() {
   document.addEventListener("keydown", (event2) => {
@@ -8625,6 +8677,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initMainPagePrefetch();
   bindMainContentDecorLifecycle();
 });
+window.initGameToolPicklist = initGameToolPicklist;
 window.CafeCore.mount("App", {
     mainPageIds,
     navigateToMainPage,

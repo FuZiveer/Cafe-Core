@@ -250,6 +250,10 @@
     type: "all",
     hubView: "sessions"
   };
+  const AIM_LB_PICK_PREFIX = "aim-lb-";
+  let aimLeaderboardTrainingId = TRAININGS[0]?.id || "";
+  let aimLeaderboardLoadToken = 0;
+  let aimBrowserPaneSwapReady = false;
   const ROOM_DEFAULT = Object.freeze({ width: 15, depth: 15, height: 4.5 });
   const ROOM_REACT = Object.freeze({ width: 12, depth: 12, height: 12 });
   const AIM_SCENE_BG = 1447964;
@@ -1039,6 +1043,199 @@
     setTargetsVisible(false);
     buildSessionResults();
     setResultsVisible(true);
+    maybeSubmitAimLeaderboardScore();
+  }
+  function trainingDisplayName(training) {
+    if (!training) return "Drill";
+    const diff = AIM_DIFFICULTY_LABELS[normalizeTrainingDifficulty(training.difficulty)] || "";
+    return diff ? `${training.name} (${diff})` : training.name;
+  }
+  function trainingIdFromLbPick(pickValue) {
+    const raw = String(pickValue || "");
+    if (!raw.startsWith(AIM_LB_PICK_PREFIX)) return "";
+    return raw.slice(AIM_LB_PICK_PREFIX.length);
+  }
+  function aimBrowserMotionMs() {
+    if (typeof isReducedMotionEnabled === "function" && isReducedMotionEnabled()) return 0;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--motion-duration").trim();
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? parsed : 150;
+  }
+  function getAimBrowserPaneForHubView(hubView) {
+    if (hubView === "playlist") return byId("aim-trainer-playlist");
+    if (hubView === "leaderboard") return byId("aim-trainer-leaderboard");
+    const count = getFilteredTrainings().length;
+    return count > 0 ? byId("aim-trainer-list") : byId("aim-trainer-list-empty");
+  }
+  function getVisibleAimBrowserPane() {
+    return getAimBrowserPaneForHubView(aimListFilters.hubView);
+  }
+  function getCurrentlyShownAimBrowserPane() {
+    const browser = byId("aim-trainer-browser");
+    if (!browser) return null;
+    for (const pane of browser.querySelectorAll(".aim-trainer-browser-pane")) {
+      if (!pane.hidden) return pane;
+    }
+    return null;
+  }
+  function runAimBrowserPaneEnter(toPane) {
+    if (!toPane) return;
+    toPane.classList.add("flyout-title-enter-prep");
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        toPane.classList.remove("flyout-title-enter-prep");
+      });
+    });
+  }
+  function animateAimTrainerBrowserPaneSwap(applySwap) {
+    const fromPane = getCurrentlyShownAimBrowserPane();
+    const delayMs = aimBrowserMotionMs();
+    const completeSwap = () => {
+      applySwap();
+      runAimBrowserPaneEnter(getVisibleAimBrowserPane());
+    };
+    if (!fromPane || delayMs <= 0) {
+      completeSwap();
+      document.querySelectorAll(".aim-trainer-browser-pane").forEach((pane) => {
+        pane.classList.remove("flyout-title-enter-prep", "flyout-title-exit");
+      });
+      return;
+    }
+    let settled = false;
+    const finishExit = () => {
+      if (settled) return;
+      settled = true;
+      fromPane.removeEventListener("transitionend", onTransitionEnd);
+      fromPane.classList.remove("flyout-title-exit");
+      completeSwap();
+    };
+    const onTransitionEnd = (event) => {
+      if (event.target !== fromPane || event.propertyName !== "transform") return;
+      finishExit();
+    };
+    fromPane.addEventListener("transitionend", onTransitionEnd);
+    fromPane.classList.add("flyout-title-exit");
+    window.setTimeout(finishExit, delayMs + 48);
+  }
+  function runAimBrowserPaneSwap(applySwap, { skipIfFirst = true } = {}) {
+    if (skipIfFirst && !aimBrowserPaneSwapReady) {
+      aimBrowserPaneSwapReady = true;
+      applySwap();
+      return;
+    }
+    animateAimTrainerBrowserPaneSwap(applySwap);
+  }
+  function renderAimLeaderboardRows(rows) {
+    const rowsEl = byId("aim-trainer-leaderboard-rows");
+    if (!rowsEl) return;
+    const user = typeof window.getDiscordAuthUser === "function" ? window.getDiscordAuthUser() : null;
+    const userId = user?.id;
+    rowsEl.innerHTML = rows
+      .map((row) => {
+        const isYou = Boolean(userId && row.userId === userId);
+        const metaBits = [];
+        if (row.accuracy != null) metaBits.push(`${row.accuracy}% acc`);
+        if (row.timerSec) metaBits.push(`${row.timerSec}s`);
+        const meta = metaBits.join(" · ");
+        return `<p class="aim-trainer-leaderboard-row${isYou ? " aim-trainer-leaderboard-row--you" : ""}" role="listitem">
+              <span class="aim-trainer-leaderboard-rank">#${row.rank}</span>
+              <span class="aim-trainer-leaderboard-name">${escapeHtmlText(row.displayName || row.username || "Player")}</span>
+              <span class="aim-trainer-leaderboard-score">${escapeHtmlText(row.primary || "")}</span>
+              <span class="aim-trainer-leaderboard-meta">${escapeHtmlText(meta)}</span>
+            </p>`;
+      })
+      .join("");
+  }
+  async function loadAimLeaderboardBoard() {
+    const rowsEl = byId("aim-trainer-leaderboard-rows");
+    const statusEl = byId("aim-trainer-leaderboard-status");
+    const trainingId = aimLeaderboardTrainingId || TRAININGS[0]?.id;
+    if (!rowsEl || !trainingId) return;
+    const token = (aimLeaderboardLoadToken += 1);
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = "Loading…";
+    }
+    rowsEl.innerHTML = "";
+    try {
+      const url = aimTrainerApiUrl(
+        `/api/aim-trainer/leaderboard?trainingId=${encodeURIComponent(trainingId)}&limit=25`
+      );
+      const res = await fetch(url, { credentials: "include", cache: "no-store" });
+      if (token !== aimLeaderboardLoadToken) return;
+      if (!res.ok) throw new Error("load_failed");
+      const data = await res.json();
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      renderAimLeaderboardRows(rows);
+      if (statusEl) {
+        statusEl.hidden = rows.length > 0;
+        statusEl.textContent = rows.length ? "" : "No scores yet for this drill";
+      }
+    } catch {
+      if (token !== aimLeaderboardLoadToken) return;
+      rowsEl.innerHTML = "";
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = "Could not load leaderboard";
+      }
+    }
+  }
+  function buildAimLeaderboardDrillParts() {
+    return TRAININGS.map((t) => ({
+      id: `${AIM_LB_PICK_PREFIX}${t.id}`,
+      name: trainingDisplayName(t),
+      score: 0
+    }));
+  }
+  function bindAimLeaderboardDrillPick() {
+    const pick = byId("aim-trainer-leaderboard-drill-pick");
+    if (!pick || pick.dataset.aimLbPickBound === "1") return;
+    pick.dataset.aimLbPickBound = "1";
+    if (!aimLeaderboardTrainingId && TRAININGS[0]) {
+      aimLeaderboardTrainingId = TRAININGS[0].id;
+      pick.dataset.value = `${AIM_LB_PICK_PREFIX}${aimLeaderboardTrainingId}`;
+    }
+    if (typeof initToolPicklist !== "function") return;
+    initToolPicklist(pick, buildAimLeaderboardDrillParts(), {
+      onChange: () => {
+        aimLeaderboardTrainingId =
+          trainingIdFromLbPick(pick.dataset.value) || aimLeaderboardTrainingId;
+        if (aimListFilters.hubView === "leaderboard") void loadAimLeaderboardBoard();
+      }
+    });
+  }
+  function maybeSubmitAimLeaderboardScore() {
+    if (activePlaylistSession) return;
+    if (!window.getDiscordAuthUser?.()) return;
+    const training = activeTraining();
+    if (!training) return;
+    const cfg = getAimSettings();
+    const timerSec = Math.round(Number(cfg.timer) || 0);
+    if (timerSec <= 0) return;
+    const payload = {
+      trainingId: training.id,
+      trainingName: trainingDisplayName(training),
+      holdFire: aimIsHoldFireTrack(),
+      hits,
+      misses,
+      score,
+      accuracy: aimSessionAccuracy(),
+      timerSec
+    };
+    void fetch(aimTrainerApiUrl("/api/aim-trainer/leaderboard"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.onBoard && data?.rank) {
+          window.CafeCore?.Toast?.show(`Leaderboard: #${data.rank}`);
+        }
+      })
+      .catch(() => {});
   }
   function normalizeSearchText(value) {
     return String(value ?? "").trim().toLowerCase();
@@ -1187,22 +1384,28 @@
     const list = byId("aim-trainer-list");
     const empty = byId("aim-trainer-list-empty");
     const playlist = byId("aim-trainer-playlist");
+    const leaderboard = byId("aim-trainer-leaderboard");
     const typeGlide = byId("aim-trainer-type-glide");
     const isPlaylist = aimListFilters.hubView === "playlist";
+    const isLeaderboard = aimListFilters.hubView === "leaderboard";
     const count = filteredCount ?? getFilteredTrainings().length;
     if (playlist) {
       playlist.hidden = !isPlaylist;
     }
+    if (leaderboard) {
+      leaderboard.hidden = !isLeaderboard;
+    }
     if (list) {
-      list.hidden = isPlaylist || count === 0;
+      list.hidden = isPlaylist || isLeaderboard || count === 0;
     }
     if (empty) {
-      empty.hidden = isPlaylist || count > 0;
+      empty.hidden = isPlaylist || isLeaderboard || count > 0;
     }
     if (typeGlide) {
-      typeGlide.classList.toggle("glide-selector--locked", isPlaylist);
+      const lockTypeFilter = isPlaylist || isLeaderboard;
+      typeGlide.classList.toggle("glide-selector--locked", lockTypeFilter);
       typeGlide.querySelectorAll(".glide-selector-option").forEach((btn) => {
-        btn.disabled = isPlaylist;
+        btn.disabled = lockTypeFilter;
       });
     }
   }
@@ -1215,12 +1418,26 @@
     const typeGlide = byId("aim-trainer-type-glide");
     const viewGlide = byId("aim-trainer-view-glide");
     const applyFilters = () => {
-      renderTrainingList();
-      syncAimTrainerSearchClear();
+      if (aimListFilters.hubView !== "sessions") {
+        renderTrainingList();
+        syncAimTrainerSearchClear();
+        return;
+      }
+      runAimBrowserPaneSwap(() => {
+        renderTrainingList();
+        syncAimTrainerSearchClear();
+      });
     };
     const applyHubView = () => {
-      if (aimListFilters.hubView === "playlist") renderPlaylistList();
-      syncAimTrainerHubView(getFilteredTrainings().length);
+      const nextHubView = aimListFilters.hubView;
+      if (nextHubView === "leaderboard") {
+        void loadAimLeaderboardBoard();
+      }
+      runAimBrowserPaneSwap(() => {
+        if (aimListFilters.hubView === "playlist") renderPlaylistList();
+        else if (aimListFilters.hubView !== "leaderboard") renderTrainingList();
+        syncAimTrainerHubView(getFilteredTrainings().length);
+      });
     };
     searchInput?.addEventListener("input", () => {
       aimListFilters.query = searchInput.value;
@@ -1263,6 +1480,7 @@
       });
     }
     syncAimTrainerSearchClear();
+    bindAimLeaderboardDrillPick();
     applyHubView();
   }
   function aimTimerLabel(seconds) {
@@ -2291,7 +2509,10 @@
       });
       if (hub.dataset.aimDiscordAuthBound !== "1") {
         hub.dataset.aimDiscordAuthBound = "1";
-        window.addEventListener("cafe-discord-auth-change", () => updateAimDiscordShareSignInUi());
+        window.addEventListener("cafe-discord-auth-change", () => {
+          updateAimDiscordShareSignInUi();
+          if (aimListFilters.hubView === "leaderboard") void loadAimLeaderboardBoard();
+        });
       }
       shareMenu?.querySelectorAll("[data-aim-share]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2331,6 +2552,8 @@
   window.teardownAimTrainerPage = function teardownAimTrainerPage() {
     stopSession();
     window.AimTrainerSettings?.teardown?.();
+    aimBrowserPaneSwapReady = false;
+    aimLeaderboardLoadToken += 1;
     pageBound = false;
   };
 })();

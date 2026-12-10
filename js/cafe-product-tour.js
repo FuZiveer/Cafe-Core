@@ -70,11 +70,13 @@
     return raw && typeof raw === "object" ? raw : {};
   }
   function isComplete() {
-    return tourState().complete === true;
+    const state = tourState();
+    return state.complete === true || state.dismissed === true;
   }
   function markComplete() {
     Storage.writeJson(STORAGE_KEY, {
       complete: true,
+      dismissed: true,
       completedAt: new Date().toISOString()
     });
   }
@@ -299,8 +301,8 @@
     clearTargetRing();
     window.cafeTourShell?.closeFlyoutMenu?.();
   }
-  function startTour() {
-    if (isComplete()) return;
+  function startTour({ force = false } = {}) {
+    if (!force && isComplete()) return;
     ensureDom();
     bindLayout();
     document.body.classList.add("cafe-product-tour-active");
@@ -316,20 +318,20 @@
       const prev = tourState();
       Storage.writeJson(STORAGE_KEY, {
         complete: false,
+        dismissed: false,
         completedAt: prev.completedAt || null
       });
     }
-    startTour();
+    startTour({ force });
   };
-  window.maybeStartCafeProductTour = function maybeStartCafeProductTour(pageKey) {
+  window.maybeStartCafeProductTour = function maybeStartCafeProductTour() {
     if (autoStartQueued || isComplete()) return;
-    if (pageKey && pageKey !== "default") return;
     autoStartQueued = true;
     window.cafeTourShell?.prepareForTour?.();
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (isComplete()) return;
-        startTour();
+        startTour({ force: false });
       });
     });
   };
