@@ -7536,9 +7536,14 @@ html.reduce-motion .keyboard-checker-key {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 1rem 1.25rem;
   margin-bottom: 1.35rem;
+  text-align: center;
+}
+#page-scrims .scrims-hero-copy {
+  width: 100%;
+  text-align: center;
 }
 #page-scrims .scrims-hero-kicker {
   margin: 0;
@@ -7552,8 +7557,9 @@ html.reduce-motion .keyboard-checker-key {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  margin-left: auto;
+  width: 100%;
 }
 #page-scrims .scrims-pill {
   padding: 0.35rem 0.7rem;
@@ -7934,11 +7940,17 @@ html.reduce-motion .keyboard-checker-key {
 }
 #page-scrims .scrims-veto-head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  text-align: center;
+}
+#page-scrims .scrims-veto-head-copy {
+  width: 100%;
+  text-align: center;
 }
 #page-scrims .scrims-veto-kicker {
   margin: 0 0 0.2rem;
