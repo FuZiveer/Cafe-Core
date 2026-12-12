@@ -7450,7 +7450,7 @@ html.reduce-motion .keyboard-checker-key {
   gap: 1.5rem;
 }
 #page-scrims .scrims-hub-stack,
-#page-scrims .scrims-hub-stack *:not(:is(#scrims-veto, #scrims-veto *)) {
+#page-scrims .scrims-hub-stack *:not(:is(#scrims-veto, #scrims-veto *, .scrims-cta-loader)) {
   animation: none !important;
   transition-duration: 0s !important;
 }
@@ -7968,6 +7968,13 @@ html.reduce-motion .keyboard-checker-key {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
   width: 100%;
+  transition: none;
+}
+#page-scrims .scrims-veto-maps .scrims-veto-map,
+#page-scrims .scrims-veto-maps .scrims-veto-map::after,
+#page-scrims .scrims-veto-maps .scrims-veto-map-name,
+#page-scrims .scrims-veto-maps .scrims-veto-map-meta {
+  transition: none !important;
 }
 #page-scrims .scrims-veto-maps.scrims-veto-maps--decider {
   grid-template-columns: minmax(0, 20rem);
@@ -7992,9 +7999,6 @@ html.reduce-motion .keyboard-checker-key {
   color: #fff;
   text-align: center;
   cursor: pointer;
-  transition-property: border-color, opacity;
-  transition-duration: var(--scrims-veto-map-motion);
-  transition-timing-function: var(--motion-ease-close);
 }
 #page-scrims .scrims-veto-map::after {
   content: "";
@@ -8004,9 +8008,6 @@ html.reduce-motion .keyboard-checker-key {
   pointer-events: none;
   background: linear-gradient(180deg, rgb(0 0 0 / 0.15) 0%, rgb(0 0 0 / 0.78) 100%);
   opacity: 1;
-  transition-property: opacity;
-  transition-duration: var(--scrims-veto-map-motion);
-  transition-timing-function: var(--motion-ease);
 }
 #page-scrims .scrims-veto-map-bg {
   position: absolute;
@@ -8018,9 +8019,7 @@ html.reduce-motion .keyboard-checker-key {
   background-position: center;
   transform: scale(1.02);
   transform-origin: center;
-  transition-property: transform, opacity, filter;
-  transition-duration: var(--scrims-veto-map-motion);
-  transition-timing-function: var(--motion-ease-close);
+  transition: transform var(--scrims-veto-map-motion) var(--motion-ease-close);
 }
 #page-scrims .scrims-veto-map-name,
 #page-scrims .scrims-veto-map-meta {
@@ -8082,7 +8081,6 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-veto-map:not(:disabled):hover,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible {
   border-color: rgb(255 30 67 / 0.55);
-  transition-timing-function: var(--motion-ease-open);
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover .scrims-veto-map-bg,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible .scrims-veto-map-bg {
@@ -8092,22 +8090,10 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-veto-map:not(:disabled):hover::after,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible::after {
   opacity: 0.72;
-  transition-timing-function: var(--motion-ease-open);
-}
-#page-scrims #scrims-veto .scrims-veto-map {
-  transition:
-    border-color var(--scrims-veto-map-motion) var(--motion-ease-close),
-    opacity var(--scrims-veto-map-motion) var(--motion-ease) !important;
-}
-#page-scrims #scrims-veto .scrims-veto-map::after {
-  transition: opacity var(--scrims-veto-map-motion) var(--motion-ease) !important;
 }
 #page-scrims #scrims-veto .scrims-veto-map-bg {
-  transition:
-    transform var(--scrims-veto-map-motion) var(--motion-ease-close),
-    opacity var(--scrims-veto-map-motion) var(--motion-ease),
-    filter var(--scrims-veto-map-motion) var(--motion-ease) !important;
-  transition-property: transform, opacity, filter !important;
+  transition: transform var(--scrims-veto-map-motion) var(--motion-ease-close) !important;
+  transition-property: transform !important;
   transition-duration: var(--scrims-veto-map-motion) !important;
 }
 html.reduce-motion #page-scrims {
@@ -8421,12 +8407,19 @@ html.reduce-motion #page-scrims {
   cursor: wait;
 }
 #page-scrims .scrims-hub-stack .scrims-cta-loader {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
   width: 1.05rem;
   height: 1.05rem;
   border-radius: 999px;
   border: 2px solid rgb(255 255 255 / 0.35);
   border-top-color: #fff;
-  animation: scrims-cta-spin 0.7s linear infinite !important;
+  animation-name: scrims-cta-spin !important;
+  animation-duration: 0.7s !important;
+  animation-timing-function: linear !important;
+  animation-iteration-count: infinite !important;
+  transition: none !important;
 }
 @keyframes scrims-cta-spin {
   to {
