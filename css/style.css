@@ -8170,14 +8170,29 @@ html.reduce-motion .keyboard-checker-key {
   box-shadow: 0 0 0 2px rgb(147 51 234 / 0.55);
 }
 #page-scrims .scrims-join-choices {
-  display: grid;
+  display: flex;
+  flex-flow: row nowrap;
   grid-column: 1 / -1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
+  width: 100%;
   margin-top: 0;
 }
-#page-scrims .scrims-join-choices.is-host {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+#page-scrims .scrims-join-choices .scrims-cta {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#page-scrims .scrims-join-choices .scrims-cta.hidden,
+#page-scrims .scrims-join-choices .scrims-cta[hidden] {
+  display: none !important;
+}
+#page-scrims .scrims-join-choices #scrims-cancel-lobby {
+  order: 1;
+}
+#page-scrims .scrims-join-choices #scrims-join-as-player {
+  order: 2;
+}
+#page-scrims .scrims-join-choices #scrims-join-as-admin {
+  order: 3;
 }
 #page-scrims .scrims-join-choices.hidden {
   display: none !important;
@@ -8186,10 +8201,9 @@ html.reduce-motion .keyboard-checker-key {
   margin-top: 0;
 }
 #page-scrims .scrims-lobby-managed {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-flow: row nowrap;
   align-items: stretch;
-  justify-items: stretch;
   gap: 0.65rem;
   width: 100%;
   margin-top: auto;
@@ -8199,26 +8213,36 @@ html.reduce-motion .keyboard-checker-key {
   display: none !important;
 }
 #page-scrims .scrims-lobby-managed .scrims-cta {
-  width: 100%;
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
   max-width: none;
   margin-top: 0;
 }
+#page-scrims .scrims-lobby-managed .scrims-cta.hidden,
+#page-scrims .scrims-lobby-managed .scrims-cta[hidden] {
+  display: none !important;
+}
 #page-scrims .scrims-lobby-managed #scrims-leave-lobby {
-  grid-column: 1;
+  order: 1;
 }
 #page-scrims .scrims-lobby-managed #scrims-start-match,
 #page-scrims .scrims-lobby-managed #scrims-end-match {
-  grid-column: 2;
+  order: 2;
 }
 #page-scrims .scrims-lobby-managed #scrims-copy-lobby-link {
-  grid-column: 3;
+  order: 3;
 }
 #page-scrims .scrims-lobby-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  display: flex;
+  flex-flow: row wrap;
   gap: 0.65rem;
+  width: 100%;
   margin-top: 1.35rem;
+}
+#page-scrims .scrims-lobby-actions > .scrims-cta {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 #page-scrims .scrims-lobby-actions.hidden {
   display: none !important;
