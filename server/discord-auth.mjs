@@ -412,7 +412,10 @@ export async function handleDiscordAuthRequest(req, res, url) {
       configured: cfg.configured,
       authOrigin: cfg.publicOrigin,
       loginPath: "/auth/discord/login",
-      oauthProfile: cafeOAuthId ? "cafecore" : "legacy"
+      oauthProfile: cafeOAuthId ? "cafecore" : "legacy",
+      oauthSetupHint: cafeOAuthId
+        ? null
+        : "Add DISCORD_CAFECORE_CLIENT_ID and DISCORD_CAFECORE_CLIENT_SECRET on Render (Café Core app in Discord Developer Portal), then redeploy."
     });
     return true;
   }
