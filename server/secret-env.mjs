@@ -2,8 +2,12 @@ function read(name) {
   return String(process.env[name] ?? "").trim();
 }
 
+export function discordOAuthClientId() {
+  return read("DISCORD_CAFECORE_CLIENT_ID") || read("DISCORD_CLIENT_ID");
+}
+
 export function discordClientSecret() {
-  return read("DISCORD_CLIENT_SECRET");
+  return read("DISCORD_CAFECORE_CLIENT_SECRET") || read("DISCORD_CLIENT_SECRET");
 }
 
 export function discordBotToken() {

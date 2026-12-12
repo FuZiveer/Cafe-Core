@@ -1891,6 +1891,10 @@
   window.applyScrimsLobbyFromUrl = applyScrimsLobbyFromUrl;
 
   function handleSignInClick() {
+    if (typeof window.cafeStartDiscordLogin === "function") {
+      window.cafeStartDiscordLogin();
+      return;
+    }
     const topbar = document.getElementById("discord-sign-in-btn");
     if (topbar) {
       topbar.click();

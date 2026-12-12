@@ -2,7 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { discordClientSecret, sessionSecret as sessionSecretFromEnv } from "./secret-env.mjs";
+import {
+  discordClientSecret,
+  discordOAuthClientId,
+  sessionSecret as sessionSecretFromEnv
+} from "./secret-env.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DISCORD_AUTHORIZE = "https://discord.com/api/oauth2/authorize";
@@ -34,7 +38,7 @@ function loadEnvFile() {
 }
 export function getAuthConfig() {
   loadEnvFile();
-  const clientId = process.env.DISCORD_CLIENT_ID?.trim() || "";
+  const clientId = discordOAuthClientId();
   const clientSecret = discordClientSecret();
   const sessionSecret = sessionSecretFromEnv();
   const port = Number(process.env.PORT || 8787);

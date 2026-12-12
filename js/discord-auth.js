@@ -408,6 +408,13 @@
     }
     scheduleBlApiRefreshIdle();
   }
+  window.cafeStartDiscordLogin = function cafeStartDiscordLogin() {
+    markDiscordSignInPending();
+    const override = authOriginOverride();
+    const base = cachedAuthBase || override || window.location.origin;
+    const loginUrl = buildLoginUrl(base, "/auth/discord/login");
+    window.location.assign(loginUrl);
+  };
   window.initDiscordAuth = function initDiscordAuth() {
     clearAuthQueryFromUrl();
     bindDiscordAuthVisibility();
