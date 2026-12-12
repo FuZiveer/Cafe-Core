@@ -407,10 +407,12 @@ export async function handleDiscordAuthRequest(req, res, url) {
   }
   if (pathname === "/api/auth/discord/config") {
     applyCors(req, res, cfg);
+    const cafeOAuthId = process.env.DISCORD_CAFECORE_CLIENT_ID?.trim() || "";
     sendJson(res, 200, {
       configured: cfg.configured,
       authOrigin: cfg.publicOrigin,
-      loginPath: "/auth/discord/login"
+      loginPath: "/auth/discord/login",
+      oauthProfile: cafeOAuthId ? "cafecore" : "legacy"
     });
     return true;
   }
