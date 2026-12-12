@@ -7434,6 +7434,7 @@ html.reduce-motion .keyboard-checker-key {
   --scrims-muted: #949ba4;
   --scrims-accent: rgb(255 30 67);
   --scrims-accent-soft: rgb(255 30 67 / 0.18);
+  --scrims-veto-map-motion: 280ms;
   --scrims-matches-active-gap: 1rem;
   --scrims-match-card-h: 10.875rem;
   --scrims-matches-visible-count: 2;
@@ -7449,32 +7450,9 @@ html.reduce-motion .keyboard-checker-key {
   gap: 1.5rem;
 }
 #page-scrims .scrims-hub-stack,
-#page-scrims .scrims-hub-stack * {
+#page-scrims .scrims-hub-stack *:not(:is(#scrims-veto, #scrims-veto *)) {
   animation: none !important;
   transition-duration: 0s !important;
-}
-#page-scrims .scrims-hub-stack .scrims-veto-map {
-  transition-property: border-color, opacity;
-  transition-duration: var(--motion-duration) !important;
-  transition-timing-function: var(--motion-ease-close);
-}
-#page-scrims .scrims-hub-stack .scrims-veto-map::after {
-  transition-property: opacity;
-  transition-duration: var(--motion-duration) !important;
-  transition-timing-function: var(--motion-ease);
-}
-#page-scrims .scrims-hub-stack .scrims-veto-map-bg {
-  transition-property: transform, opacity, filter;
-  transition-duration: var(--motion-duration) !important;
-  transition-timing-function: var(--motion-ease-close);
-}
-#page-scrims .scrims-hub-stack .scrims-veto-map:not(:disabled):hover,
-#page-scrims .scrims-hub-stack .scrims-veto-map:not(:disabled):focus-visible {
-  transition-timing-function: var(--motion-ease-open) !important;
-}
-#page-scrims .scrims-hub-stack .scrims-veto-map:not(:disabled):hover .scrims-veto-map-bg,
-#page-scrims .scrims-hub-stack .scrims-veto-map:not(:disabled):focus-visible .scrims-veto-map-bg {
-  transition-timing-function: var(--motion-ease-open) !important;
 }
 #page-scrims .scrims-hub-stack .hidden,
 #page-scrims .scrims-hub-stack [hidden] {
@@ -8014,9 +7992,9 @@ html.reduce-motion .keyboard-checker-key {
   color: #fff;
   text-align: center;
   cursor: pointer;
-  transition:
-    border-color var(--motion-duration) var(--motion-ease-close),
-    opacity var(--motion-duration) var(--motion-ease);
+  transition-property: border-color, opacity;
+  transition-duration: var(--scrims-veto-map-motion);
+  transition-timing-function: var(--motion-ease-close);
 }
 #page-scrims .scrims-veto-map::after {
   content: "";
@@ -8026,7 +8004,9 @@ html.reduce-motion .keyboard-checker-key {
   pointer-events: none;
   background: linear-gradient(180deg, rgb(0 0 0 / 0.15) 0%, rgb(0 0 0 / 0.78) 100%);
   opacity: 1;
-  transition: opacity var(--motion-duration) var(--motion-ease);
+  transition-property: opacity;
+  transition-duration: var(--scrims-veto-map-motion);
+  transition-timing-function: var(--motion-ease);
 }
 #page-scrims .scrims-veto-map-bg {
   position: absolute;
@@ -8037,11 +8017,10 @@ html.reduce-motion .keyboard-checker-key {
   background-size: cover;
   background-position: center;
   transform: scale(1.02);
-  will-change: transform;
-  transition:
-    transform var(--motion-duration) var(--motion-ease-close),
-    opacity var(--motion-duration) var(--motion-ease),
-    filter var(--motion-duration) var(--motion-ease);
+  transform-origin: center;
+  transition-property: transform, opacity, filter;
+  transition-duration: var(--scrims-veto-map-motion);
+  transition-timing-function: var(--motion-ease-close);
 }
 #page-scrims .scrims-veto-map-name,
 #page-scrims .scrims-veto-map-meta {
@@ -8103,14 +8082,36 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-veto-map:not(:disabled):hover,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible {
   border-color: rgb(255 30 67 / 0.55);
+  transition-timing-function: var(--motion-ease-open);
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover .scrims-veto-map-bg,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible .scrims-veto-map-bg {
   transform: scale(1.06);
+  transition-timing-function: var(--motion-ease-open);
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover::after,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible::after {
   opacity: 0.72;
+  transition-timing-function: var(--motion-ease-open);
+}
+#page-scrims #scrims-veto .scrims-veto-map {
+  transition:
+    border-color var(--scrims-veto-map-motion) var(--motion-ease-close),
+    opacity var(--scrims-veto-map-motion) var(--motion-ease) !important;
+}
+#page-scrims #scrims-veto .scrims-veto-map::after {
+  transition: opacity var(--scrims-veto-map-motion) var(--motion-ease) !important;
+}
+#page-scrims #scrims-veto .scrims-veto-map-bg {
+  transition:
+    transform var(--scrims-veto-map-motion) var(--motion-ease-close),
+    opacity var(--scrims-veto-map-motion) var(--motion-ease),
+    filter var(--scrims-veto-map-motion) var(--motion-ease) !important;
+  transition-property: transform, opacity, filter !important;
+  transition-duration: var(--scrims-veto-map-motion) !important;
+}
+html.reduce-motion #page-scrims {
+  --scrims-veto-map-motion: 0ms;
 }
 #page-scrims .scrims-veto-side-picker {
   padding-top: 1.25rem;
@@ -8390,10 +8391,11 @@ html.reduce-motion .keyboard-checker-key {
     0 0 24px rgb(255 30 67 / 0.35),
     0 1px 0 rgb(255 255 255 / 0.08) inset;
 }
-#page-scrims .scrims-cta--start {
-  background: linear-gradient(180deg, rgb(34 197 94) 0%, rgb(22 163 74) 100%);
+#page-scrims .scrims-cta--start,
+#page-scrims .scrims-lobby-managed #scrims-start-match {
+  background: linear-gradient(180deg, rgb(74 222 128) 0%, rgb(20 83 45) 100%);
   box-shadow:
-    0 0 22px rgb(34 197 94 / 0.35),
+    0 0 24px rgb(34 197 94 / 0.38),
     0 1px 0 rgb(255 255 255 / 0.08) inset;
 }
 #page-scrims .scrims-cta--admin {
