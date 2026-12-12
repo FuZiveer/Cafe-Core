@@ -49,6 +49,9 @@ const flyoutData = coreFreeze({
 function isMouseCompareNavEnabled() {
   return navFlags.mouseCompare !== false;
 }
+function isScrimsNavEnabled() {
+  return navFlags.scrims === true;
+}
 function isFlyoutNavItemHidden(_itemId) {
   return false;
 }
@@ -68,7 +71,7 @@ const topBarLabels = coreFreeze({
   more: "More"
 });
 let activeFlyoutType = null;
-let navFlags = { scrims: false, mouseCompare: true };
+let navFlags = { scrims: true, mouseCompare: true };
 let activeFlyoutParentBtn = null;
 let flyoutTitleAnimToken = 0;
 let flyoutContentAnimToken = 0;
@@ -1421,11 +1424,10 @@ function isCafeNavAdmin() {
   return String(user?.username || "").trim().toLowerCase() === "fuziveer";
 }
 function navItemLockedForPublic(itemId) {
-  if (itemId === "mm-scrims") return true;
   return false;
 }
 function flyoutNavDisabledReason(itemId) {
-  if (itemId === "mm-scrims") return "soon";
+  if (itemId === "mm-scrims" && !isScrimsNavEnabled()) return "soon";
   if (itemId === "tool-mouse-compare" && !isMouseCompareNavEnabled()) return "soon";
   if (navItemLockedForPublic(itemId) && !isCafeNavAdmin()) return "soon";
   if (itemId === "mm-looking-for-team") return "soon";
@@ -1443,7 +1445,7 @@ function isFlyoutItemNavDisabled(itemId) {
   return flyoutNavDisabledReason(itemId) != null;
 }
 function isMainPageNavDisabled(pageKey) {
-  if (pageKey === "scrims") return true;
+  if (pageKey === "scrims" && !isScrimsNavEnabled()) return true;
   if (pageKey === "apps") return true;
   if (pageKey === "lineups" && !TIPS_AND_TRICKS_PAGE_ENABLED) return true;
   if (pageKey === "aim-trainer" && isAimTrainerMobileBlocked()) return true;
@@ -1470,7 +1472,12 @@ function applyEmptyPageNavDisabledState(root = document) {
     } else if (flyoutReason === "desktop") {
       badge.className = "home-badge home-badge--soon";
       badge.textContent = "Desktop only";
-    } else if (itemId === "tool-videos" || itemId === "strat-tips" || itemId === "tool-aim") {
+    } else if (
+      itemId === "tool-videos" ||
+      itemId === "strat-tips" ||
+      itemId === "tool-aim" ||
+      itemId === "mm-scrims"
+    ) {
       badge.className = "home-badge home-badge--live";
       badge.textContent = "Functional";
     }
@@ -8050,7 +8057,7 @@ function navFlagsApiUrl() {
 }
 function applyNavFlags(next) {
   navFlags = {
-    scrims: false,
+    scrims: next?.scrims === true,
     mouseCompare: next?.mouseCompare !== false
   };
   syncAdminSettingsAccess();
@@ -8062,8 +8069,15 @@ function applyNavFlags(next) {
 async function refreshNavFlags() {
   try {
     const res = await fetch(navFlagsApiUrl(), { credentials: "include" });
-    if (!res.ok) return;
-    applyNavFlags(await res.json());
+    if (res.ok) {
+      applyNavFlags(await res.json());
+      return;
+    }
+  } catch {
+  }
+  try {
+    const res = await fetch("data/nav-flags.json", { cache: "no-store" });
+    if (res.ok) applyNavFlags(await res.json());
   } catch {
   }
 }
