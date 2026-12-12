@@ -145,6 +145,16 @@
     listEl.scrollTo({ top: target, behavior: behavior ?? scrimsMatchScrollBehavior() });
   }
 
+  function syncMatchesActiveScrollMode(listEl) {
+    if (!listEl) return;
+    const scrollable = getScrimsMatchCardCount(listEl) > matchesActiveVisibleSlots(listEl);
+    listEl.classList.toggle("scrims-matches-active--scrollable", scrollable);
+    if (!scrollable) {
+      listEl.scrollTop = 0;
+      enableMatchesActiveScrollSnap(listEl);
+    }
+  }
+
   function bindScrimsMatchesActiveScroll(listEl) {
     if (!listEl) return;
     matchesActiveScrollAbort?.abort();
@@ -179,9 +189,12 @@
         if (count <= visibleSlots) return;
         const step = getScrimsMatchesScrollStep(listEl);
         if (!step) return;
+        const maxScroll = matchesActiveMaxScroll(listEl);
+        const atTop = listEl.scrollTop <= 0;
+        const atBottom = listEl.scrollTop >= maxScroll - 1;
+        if ((event.deltaY < 0 && atTop) || (event.deltaY > 0 && atBottom)) return;
         enableMatchesActiveScrollSnap(listEl);
         event.preventDefault();
-        const maxScroll = matchesActiveMaxScroll(listEl);
         const dir = event.deltaY > 0 ? 1 : -1;
         const next = Math.max(0, Math.min(maxScroll, listEl.scrollTop + dir * step));
         listEl.scrollTo({ top: next, behavior: scrimsMatchScrollBehavior() });
@@ -851,6 +864,7 @@
         }
         activeWrap.scrollTop = 0;
       }
+      syncMatchesActiveScrollMode(activeWrap);
       ensureMatchLiveTimer();
       stopPublicMatchesPoll();
       scheduleMatchReconcile();
@@ -1094,10 +1108,6 @@
     if (phase.name === "side") {
       const picker = document.createElement("div");
       picker.className = "scrims-veto-side-picker";
-      const sideActor = vetoCaptain(veto.sideSelector);
-      const note = document.createElement("p");
-      note.className = "scrims-veto-side-note";
-      note.textContent = `${sideActor.team} is choosing side`;
       const sides = document.createElement("div");
       sides.className = "scrims-veto-sides";
       for (const sideName of ["attack", "defense"]) {
@@ -1109,7 +1119,7 @@
         button.disabled = !myTurn || vetoSubmitLock;
         sides.appendChild(button);
       }
-      picker.append(note, sides);
+      picker.append(sides);
       wrap.appendChild(picker);
     }
     return wrap;
@@ -1265,8 +1275,14 @@
     const adminCapLabel = root.querySelector("#scrims-admin-cap-label");
     const signInBtn = root.querySelector("#scrims-queue-sign-in");
     const slotsEl = root.querySelector("#scrims-queue-slots");
+    const persistHint = root.querySelector("#scrims-lobby-persist-hint");
     if (queueSection) {
       queueSection.classList.toggle("scrims-glass--queue-live", matchLive);
+    }
+    if (persistHint) {
+      const showPersistHint = Boolean(matchLive && userQueued && activeLobbyId);
+      persistHint.classList.toggle("hidden", !showPersistHint);
+      persistHint.hidden = !showPersistHint;
     }
     syncVetoPanelVisibility();
     if (matchLive && isMapVetoInProgress() && vetoPanel && !vetoPanel.hidden) {
