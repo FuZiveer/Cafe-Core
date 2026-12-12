@@ -335,6 +335,34 @@
     return Boolean(activeMatch?.teams?.length >= 2);
   }
 
+  function resolveScrimsLiveMatch() {
+    if (activeMatch?.teams?.length >= 2) return activeMatch;
+    const code = normalizeLobbyCode(activeLobbyId || getLobbyCodeFromUrl());
+    if (!code) return null;
+    for (const entry of publicActiveMatches) {
+      if (normalizeLobbyCode(entry?.lobbyId) !== code) continue;
+      const match = entry?.activeMatch;
+      if (isMatchVisibleInLivePanel(match)) return match;
+    }
+    return null;
+  }
+
+  function scrimsUiMatchLive() {
+    return Boolean(resolveScrimsLiveMatch());
+  }
+
+  function maybeHydrateActiveMatchFromPublic() {
+    if (activeMatch?.teams?.length >= 2) return;
+    const fromPublic = resolveScrimsLiveMatch();
+    if (fromPublic) activeMatch = fromPublic;
+  }
+
+  function viewerInResolvedLiveMatch() {
+    const match = resolveScrimsLiveMatch();
+    if (!match) return false;
+    return amInActiveMatchFromPayload({ activeMatch: match });
+  }
+
   function isMatchVetoComplete(match) {
     const veto = match?.veto;
     if (!veto) return true;
@@ -497,7 +525,12 @@
       payload.youInQueue === true ||
       payload.youAreHost === true ||
       amInQueueFromPayload(payload);
-    if (lobbyCode && tiedToLobby) {
+    const urlLobby = normalizeLobbyCode(getLobbyCodeFromUrl());
+    const belongsToLobby =
+      tiedToLobby ||
+      amInQueueFromPayload(payload) ||
+      Boolean(payload.matchLive && urlLobby && urlLobby === lobbyCode);
+    if (lobbyCode && belongsToLobby) {
       activeLobbyId = lobbyCode;
       setLobbyInUrl(activeLobbyId);
     }
@@ -640,17 +673,47 @@
     queueTimerId = null;
   }
 
+  function resetQueueTimerToPlainClock(label) {
+    if (!label) return;
+    label.classList.remove("scrims-match-timer");
+    delete label.dataset.matchStartedAt;
+    matchTimerLastSecond.delete(label);
+    if (label.querySelector(".scrims-match-timer-display")) {
+      label.replaceChildren();
+      label.textContent = "00:00";
+    }
+  }
+
   function syncQueueTimer() {
     const wrap = root?.querySelector("#scrims-queue-timer-wrap");
     const label = root?.querySelector("#scrims-queue-timer");
+    if (!wrap || !label) return;
+
+    const liveMatch = resolveScrimsLiveMatch();
+    const matchStarted = liveMatch ? Math.max(0, Number(liveMatch.startedAt) || 0) : 0;
+
+    if (liveMatch && matchStarted) {
+      stopQueueTimer();
+      queueJoinedAt = null;
+      wrap.classList.remove("hidden");
+      label.classList.add("scrims-match-timer");
+      label.dataset.matchStartedAt = String(matchStarted);
+      ensureMatchTimerShell(label);
+      ensureMatchLiveTimer();
+      syncMatchLiveTimers();
+      return;
+    }
+
+    resetQueueTimerToPlainClock(label);
+
     if (!userQueued) {
       stopQueueTimer();
       queueJoinedAt = null;
-      wrap?.classList.add("hidden");
+      wrap.classList.add("hidden");
       return;
     }
     if (!queueJoinedAt) queueJoinedAt = Date.now();
-    wrap?.classList.remove("hidden");
+    wrap.classList.remove("hidden");
     const tick = () => {
       if (label && queueJoinedAt) {
         label.textContent = formatQueueElapsed(Date.now() - queueJoinedAt);
@@ -1253,7 +1316,8 @@
 
   function renderQueue() {
     if (!root) return;
-    const matchLive = hasLiveMatch();
+    maybeHydrateActiveMatchFromPublic();
+    const matchLive = scrimsUiMatchLive();
     const count = queueCount();
     const discord = getDiscordUser();
     const queueSection = root.querySelector("#scrims-queue");
@@ -1280,7 +1344,9 @@
       queueSection.classList.toggle("scrims-glass--queue-live", matchLive);
     }
     if (persistHint) {
-      const showPersistHint = Boolean(matchLive && userQueued && activeLobbyId);
+      const showPersistHint = Boolean(
+        matchLive && (userQueued || viewerInResolvedLiveMatch()) && (activeLobbyId || getLobbyCodeFromUrl())
+      );
       persistHint.classList.toggle("hidden", !showPersistHint);
       persistHint.hidden = !showPersistHint;
     }
@@ -1298,7 +1364,7 @@
         badgeEl.classList.add("scrims-pill--active");
         badgeEl.classList.remove("scrims-pill--idle");
       } else {
-        const inLobby = Boolean(activeLobbyId);
+        const inLobby = Boolean(activeLobbyId || getLobbyCodeFromUrl());
         const active = userQueued || count > 0 || adminCount() > 0;
         badgeEl.textContent = inLobby ? (active ? "Lobby active" : "Lobby open") : "No lobby";
         badgeEl.classList.toggle("scrims-pill--active", inLobby && active);
@@ -1427,6 +1493,7 @@
 
     syncQueueTimer();
     renderMatchesPanel();
+    if (scrimsUiMatchLive()) ensureMatchLiveTimer();
   }
 
   const PUBLIC_MATCHES_POLL_MS = 1e3;
@@ -1451,6 +1518,7 @@
       if (force && !reconcile) publicActiveMatches = [];
     }
     renderMatchesPanel();
+    renderQueue();
   }
 
   function stopMatchReconcile() {
