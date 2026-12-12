@@ -1283,6 +1283,7 @@
     const joinAdminBtn = root.querySelector("#scrims-join-as-admin");
     const inviteManaged = root.querySelector("#scrims-invite-join-managed");
     const leaveBtn = root.querySelector("#scrims-leave-lobby");
+    const copyLinkBtn = root.querySelector("#scrims-copy-lobby-link");
     const startMatchBtn = root.querySelector("#scrims-start-match");
     const liveActions = root.querySelector("#scrims-live-actions");
     const endMatchBtn = root.querySelector("#scrims-end-match");
@@ -1404,6 +1405,11 @@
       endMatchBtn.hidden = !showEnd;
       endMatchBtn.disabled = !showEnd || ending;
       setCtaPending(endMatchBtn, ending, "End match");
+    }
+    const showCopyLink = Boolean(showManaged && !matchLive);
+    if (copyLinkBtn) {
+      copyLinkBtn.classList.toggle("hidden", !showCopyLink);
+      copyLinkBtn.hidden = !showCopyLink;
     }
 
     if (slotsEl) {
