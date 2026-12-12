@@ -42,8 +42,14 @@ function localBroadcastScrimLobby(lobbyId, queue) {
   const id = normalizeLobbyId(lobbyId);
   if (!id) return;
   const payload = queueMessage(queue);
-  for (const ws of lobbyClients(id)) {
-    if (ws.readyState === 1) ws.send(payload);
+  const clients = lobbyClients(id);
+  for (const ws of clients) {
+    if (ws.readyState !== 1) continue;
+    try {
+      ws.send(payload);
+    } catch {
+      clients.delete(ws);
+    }
   }
 }
 

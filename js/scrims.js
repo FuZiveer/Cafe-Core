@@ -41,6 +41,7 @@
   let queueWsReconnectTimer = null;
   let queueWsManualClose = false;
   let queuePollTimer = null;
+  let lobbyPollMode = "";
   let lastQueueFetchAt = 0;
   let publicActiveMatches = [];
   let publicMatchesPollTimer = null;
@@ -62,6 +63,7 @@
 
   const SCRIMS_MAP_THUMB_BASE = "https://static.stats.cc/siege/maps";
   const SCRIMS_MAP_THUMB_SLUGS = { clubhouse: "club-house" };
+  const VETO_MAP_LAYOUT_MS = 280;
 
   function scrimsMapThumbUrl(map) {
     const fromApi = String(map?.image || "").trim();
@@ -79,6 +81,175 @@
     if (!url || !button) return;
     const safe = url.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
     button.style.setProperty("--scrims-veto-map-bg", `url("${safe}")`);
+  }
+
+  function vetoBanStepCount(veto) {
+    return Math.max(0, (veto?.steps || []).length);
+  }
+
+  function vetoActionKindByMap(veto) {
+    const used = new Map();
+    for (const action of veto?.actions || []) {
+      used.set(action.mapId, action.kind);
+    }
+    return used;
+  }
+
+  function vetoMapRemovedFromPool(kind) {
+    return kind === "ban" || kind === "pick";
+  }
+
+  function activeVetoMaps(veto) {
+    const byKind = vetoActionKindByMap(veto);
+    return (veto?.maps || []).filter((map) => !vetoMapRemovedFromPool(byKind.get(map.id)));
+  }
+
+  function vetoMapsLayoutMod(activeCount) {
+    if (activeCount <= 1) return "scrims-veto-maps--cols-1";
+    if (activeCount === 2) return "scrims-veto-maps--cols-2";
+    return "scrims-veto-maps--cols-3";
+  }
+
+  function flipReflowVetoMaps(mapsEl) {
+    if (!mapsEl || document.documentElement.classList.contains("reduce-motion")) return;
+    const tiles = [...mapsEl.querySelectorAll(".scrims-veto-map")];
+    const first = new Map(tiles.map((el) => [el.dataset.vetoMap, el.getBoundingClientRect()]));
+    void mapsEl.offsetHeight;
+    for (const el of mapsEl.querySelectorAll(".scrims-veto-map")) {
+      const id = el.dataset.vetoMap;
+      const before = first.get(id);
+      if (!before) continue;
+      const after = el.getBoundingClientRect();
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      el.classList.add("is-veto-map-moving");
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+      void el.offsetHeight;
+      el.style.transform = "";
+      const clearMoving = (event) => {
+        if (event.propertyName !== "transform") return;
+        el.removeEventListener("transitionend", clearMoving);
+        el.classList.remove("is-veto-map-moving");
+      };
+      el.addEventListener("transitionend", clearMoving);
+    }
+  }
+
+  function removeVetoMapTile(btn, mapsEl, onDone) {
+    if (!btn || btn.classList.contains("is-veto-map-exit")) {
+      onDone?.();
+      return;
+    }
+    const motion = !document.documentElement.classList.contains("reduce-motion");
+    if (!motion) {
+      btn.remove();
+      onDone?.();
+      return;
+    }
+    btn.classList.add("is-veto-map-exit");
+    const finish = () => {
+      btn.remove();
+      onDone?.();
+    };
+    const onEnd = (event) => {
+      if (event.propertyName !== "opacity" && event.propertyName !== "transform") return;
+      btn.removeEventListener("transitionend", onEnd);
+      finish();
+    };
+    btn.addEventListener("transitionend", onEnd);
+    window.setTimeout(finish, VETO_MAP_LAYOUT_MS + 80);
+  }
+
+  function createVetoMapButton(map, phase, veto) {
+    const turnSide = currentVetoTurnSide(phase);
+    const actorId = turnSide === "right" ? veto.rightCaptainId : veto.leftCaptainId;
+    const myTurn = Boolean(myDiscordId() && actorId && String(myDiscordId()) === String(actorId));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.vetoMap = map.id;
+    button.setAttribute("aria-label", map.name);
+    setScrimsVetoMapBackground(button, map);
+    const mapBg = document.createElement("span");
+    mapBg.className = "scrims-veto-map-bg";
+    mapBg.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.className = "scrims-veto-map-name";
+    name.textContent = map.name;
+    const meta = document.createElement("span");
+    meta.className = "scrims-veto-map-meta";
+    if (phase.name === "side") {
+      button.className = "scrims-veto-map is-decider";
+      button.disabled = true;
+      meta.textContent = "Decider map";
+    } else {
+      button.className = "scrims-veto-map ui-interactive";
+      meta.textContent = "Click to ban";
+      button.disabled = !myTurn || vetoSubmitLock;
+    }
+    if (vetoMapIsPending(map.id)) {
+      button.classList.add("is-pending");
+      button.setAttribute("aria-busy", "true");
+    }
+    button.append(mapBg, name, meta);
+    return button;
+  }
+
+  function syncVetoMapTiles(phase, { animateRemoval } = {}) {
+    const veto = activeMatch?.veto;
+    const mapsEl = root?.querySelector(".scrims-veto-maps");
+    if (!veto || !mapsEl) return;
+    const activeMaps = activeVetoMaps(veto);
+    const activeIds = new Set(activeMaps.map((m) => m.id));
+    mapsEl.classList.remove(
+      "scrims-veto-maps--cols-1",
+      "scrims-veto-maps--cols-2",
+      "scrims-veto-maps--cols-3",
+      "scrims-veto-maps--decider"
+    );
+    mapsEl.classList.add(vetoMapsLayoutMod(activeMaps.length));
+    const toRemove = [...mapsEl.querySelectorAll("[data-veto-map]")].filter(
+      (btn) => !activeIds.has(btn.dataset.vetoMap)
+    );
+    const runUpdate = () => {
+      for (const map of activeMaps) {
+        let btn = mapsEl.querySelector(`[data-veto-map="${map.id}"]`);
+        if (!btn) {
+          btn = createVetoMapButton(map, phase, veto);
+          mapsEl.appendChild(btn);
+        } else {
+          const turnSide = currentVetoTurnSide(phase);
+          const actorId = turnSide === "right" ? veto.rightCaptainId : veto.leftCaptainId;
+          const myTurn = Boolean(myDiscordId() && actorId && String(myDiscordId()) === String(actorId));
+          const meta = btn.querySelector(".scrims-veto-map-meta");
+          if (phase.name === "side") {
+            btn.className = "scrims-veto-map is-decider";
+            btn.disabled = true;
+            if (meta) meta.textContent = "Decider map";
+          } else {
+            btn.className = "scrims-veto-map ui-interactive";
+            btn.disabled = !myTurn || vetoSubmitLock;
+            if (meta) meta.textContent = "Click to ban";
+          }
+          const pending = vetoMapIsPending(map.id);
+          btn.classList.toggle("is-pending", pending);
+          btn.toggleAttribute("aria-busy", pending);
+        }
+      }
+      flipReflowVetoMaps(mapsEl);
+    };
+    if (animateRemoval && toRemove.length) {
+      flipReflowVetoMaps(mapsEl);
+      let pending = toRemove.length;
+      const doneOne = () => {
+        pending -= 1;
+        if (pending <= 0) runUpdate();
+      };
+      for (const btn of toRemove) removeVetoMapTile(btn, mapsEl, doneOne);
+    } else {
+      for (const btn of toRemove) btn.remove();
+      runUpdate();
+    }
   }
 
   function scrimsMatchScrollBehavior() {
@@ -407,6 +578,46 @@
     }
   }
 
+  function lobbyRosterDigestFromSlots(playerSlots, adminSource) {
+    const ids = (playerSlots || []).map((s) => (s?.id ? String(s.id) : ""));
+    const adminIds = (adminSource || []).map((s) => (s?.id ? String(s.id) : ""));
+    return `${ids.join(",")}|${adminIds.join(",")}`;
+  }
+
+  function localLobbyRosterDigest() {
+    return lobbyRosterDigestFromSlots(slots, adminSlots);
+  }
+
+  function payloadLobbyRosterDigest(payload) {
+    return lobbyRosterDigestFromSlots(payload?.slots, payload?.adminSlots);
+  }
+
+  function removeSelfFromLocalRoster() {
+    const uid = myDiscordId();
+    if (!uid) return;
+    let touched = false;
+    slots = slots.map((s) => {
+      if (s?.id && String(s.id) === uid) {
+        touched = true;
+        return null;
+      }
+      return s;
+    });
+    adminSlots = adminSlots.map((s) => {
+      if (s?.id && String(s.id) === uid) {
+        touched = true;
+        return null;
+      }
+      return s;
+    });
+    if (!touched) return;
+    userQueued =
+      slots.some((m) => m?.you) ||
+      adminSlots.some((m) => m?.you) ||
+      viewerInResolvedLiveMatch();
+    if (!userQueued) queueJoinedAt = null;
+  }
+
   function beginQueuePending(action, role = null) {
     queuePendingAction =
       action === "leave"
@@ -417,6 +628,7 @@
             ? "end"
             : "join";
     joinRolePending = role;
+    if (action === "leave") removeSelfFromLocalRoster();
     if (queuePendingSafetyTimer != null) clearTimeout(queuePendingSafetyTimer);
     queuePendingSafetyTimer = window.setTimeout(() => {
       queuePendingSafetyTimer = null;
@@ -493,10 +705,13 @@
   function applyServerQueuePayload(payload) {
     if (!payload || !Array.isArray(payload.slots)) return;
     const nextVersion = Number(payload.version) || 0;
-    if (nextVersion < queueVersion) return;
+    const nextDigest = payloadLobbyRosterDigest(payload);
+    const localDigest = localLobbyRosterDigest();
+    const versionBehind = nextVersion < queueVersion;
+    if (versionBehind && nextDigest === localDigest) return;
     const prevQueueVersion = queueVersion;
+    queueVersion = versionBehind ? Math.max(queueVersion, nextVersion) : nextVersion;
     const wasLive = hasLiveMatch();
-    queueVersion = nextVersion;
     if (Number(payload.capacity) >= 2) {
       queueCapacity = Math.min(10, Math.round(Number(payload.capacity)));
     }
@@ -965,8 +1180,9 @@
       return { name: "done", key: `done:${veto.startingSide}:${(veto.actions || []).map((action) => action.mapId).join(",")}` };
     }
     const step = (veto.actions || []).length;
+    const banSteps = vetoBanStepCount(veto) || 8;
     return {
-      name: step >= 8 ? "side" : "veto",
+      name: step >= banSteps ? "side" : "veto",
       key: `step:${step}:${(veto.actions || []).map((action) => action.mapId).join(",")}:${vetoSubmitLock ? "1" : "0"}`,
       step
     };
@@ -1027,24 +1243,11 @@
     });
     const status = root?.querySelector(".scrims-veto-status");
     if (status) status.textContent = vetoStatusText(phase);
-    const mapsEl = root?.querySelector(".scrims-veto-maps");
-    if (!mapsEl || phase.name !== "veto") return;
-    const used = new Map((veto.actions || []).map((action) => [action.mapId, action.kind]));
-    const actorId = turnSide === "right" ? veto.rightCaptainId : veto.leftCaptainId;
-    const mine = myDiscordId();
-    const myTurn = Boolean(mine && actorId && String(mine) === String(actorId));
-    const stepKind = veto.steps?.[phase.step]?.kind || "ban";
-    mapsEl.querySelectorAll("[data-veto-map]").forEach((btn) => {
-      const mapId = btn.dataset.vetoMap;
-      const kind = used.get(mapId);
-      btn.classList.toggle("is-banned", kind === "ban");
-      btn.classList.toggle("is-picked", kind === "pick");
-      btn.classList.toggle("is-pick-phase", !kind && stepKind === "pick");
-      btn.disabled = !myTurn || vetoSubmitLock || Boolean(kind);
-      const pending = vetoMapIsPending(mapId);
-      btn.classList.toggle("is-pending", pending);
-      btn.toggleAttribute("aria-busy", pending);
-    });
+    const prompt = root?.querySelector(".scrims-veto-prompt");
+    if (prompt) prompt.textContent = vetoPrompt(phase);
+    const progress = root?.querySelector(".scrims-veto-progress");
+    if (progress) progress.textContent = vetoProgressLabel(phase);
+    syncVetoMapTiles(phase, { animateRemoval: true });
     root?.querySelectorAll("[data-veto-side]").forEach((btn) => {
       const pending = vetoSideIsPending(btn.dataset.vetoSide);
       btn.classList.toggle("is-pending", pending);
@@ -1060,14 +1263,15 @@
     const actor = vetoCaptain(side);
     const who = myDiscordId() && String(actor.id) === myDiscordId() ? "You" : actor.team;
     if (phase.name === "side") return `${who} — Pick starting side`;
-    const kind = veto.steps?.[phase.step]?.kind === "pick" ? "Pick the map" : "Ban a map";
-    return `${who} — ${kind}`;
+    return `${who} — Ban a map`;
   }
 
   function vetoProgressLabel(phase) {
-    const total = (activeMatch?.veto?.maps || []).length || 9;
-    const done = (activeMatch?.veto?.actions || []).length;
-    const current = phase.name === "side" ? total : Math.min(done + 1, total);
+    const veto = activeMatch?.veto;
+    const banSteps = vetoBanStepCount(veto) || 8;
+    const done = (veto?.actions || []).length;
+    const total = banSteps + 1;
+    const current = phase.name === "side" ? total : Math.min(done + 1, banSteps);
     return `${current} / ${total}`;
   }
 
@@ -1094,59 +1298,8 @@
     head.append(copy, progress);
     wrap.appendChild(head);
 
-    const used = new Map((veto.actions || []).map((action) => [action.mapId, action.kind]));
-    const turnSide = currentVetoTurnSide(phase);
-    const actorId = turnSide === "right" ? veto.rightCaptainId : veto.leftCaptainId;
-    const myTurn = Boolean(myDiscordId() && actorId && String(myDiscordId()) === String(actorId));
-    const stepKind = veto.steps?.[phase.step]?.kind || "ban";
-    const pickedAction = (veto.actions || []).find((entry) => entry.kind === "pick");
-    const pickedMapId = pickedAction?.mapId || "";
-    const mapPool = veto.maps || [];
-    const mapsForPhase =
-      phase.name === "side" && pickedMapId
-        ? mapPool.filter((map) => map.id === pickedMapId)
-        : mapPool;
     const maps = document.createElement("div");
-    maps.className =
-      phase.name === "side" && pickedMapId
-        ? "scrims-veto-maps scrims-veto-maps--decider"
-        : "scrims-veto-maps";
-    for (const map of mapsForPhase) {
-      const kind = used.get(map.id);
-      const action = (veto.actions || []).find((entry) => entry.mapId === map.id);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.vetoMap = map.id;
-      button.setAttribute("aria-label", map.name);
-      setScrimsVetoMapBackground(button, map);
-      const mapBg = document.createElement("span");
-      mapBg.className = "scrims-veto-map-bg";
-      mapBg.setAttribute("aria-hidden", "true");
-      const name = document.createElement("span");
-      name.className = "scrims-veto-map-name";
-      name.textContent = map.name;
-      const meta = document.createElement("span");
-      meta.className = "scrims-veto-map-meta";
-      if (kind === "ban") {
-        button.className = "scrims-veto-map is-banned";
-        button.disabled = true;
-        meta.textContent = `Banned (${vetoCaptain(action?.side || "left").team})`;
-      } else if (kind === "pick") {
-        button.className = "scrims-veto-map is-decider";
-        button.disabled = true;
-        meta.textContent = phase.name === "side" ? "Decider map" : "Decider";
-      } else {
-        button.className = "scrims-veto-map ui-interactive";
-        meta.textContent = stepKind === "pick" ? "Click to pick" : "Click to ban";
-        button.disabled = !myTurn || vetoSubmitLock;
-      }
-      if (vetoMapIsPending(map.id)) {
-        button.classList.add("is-pending");
-        button.setAttribute("aria-busy", "true");
-      }
-      button.append(mapBg, name, meta);
-      maps.appendChild(button);
-    }
+    maps.className = "scrims-veto-maps";
     wrap.appendChild(maps);
 
     if (phase.name === "side") {
@@ -1182,11 +1335,10 @@
     const mine = myDiscordId() && String(actor.id) === myDiscordId();
     if (phase.name === "side") {
       return mine
-        ? "You didn't pick the map. Choose your starting side."
+        ? "Choose your starting side on the decider map."
         : `${actor.team} chooses the starting side.`;
     }
-    const kind = veto.steps?.[phase.step]?.kind === "pick" ? "picks the map" : "bans a map";
-    return mine ? `Your turn — ${kind}.` : `${actor.team} ${kind}.`;
+    return mine ? "Your turn — ban a map." : `${actor.team} bans a map.`;
   }
 
   function renderVetoBoard() {
@@ -1213,7 +1365,7 @@
       vetoPaintKey.startsWith("step:") &&
       prevStep != null &&
       phase.step === prevStep + 1 &&
-      panel.querySelector("[data-veto-arrow]");
+      panel.querySelector(".scrims-veto-maps");
     if (canPatchTurn) {
       patchVetoAfterTurn(phase);
       vetoPaintKey = phase.key;
@@ -1221,7 +1373,9 @@
     }
     if (phase.key === vetoPaintKey && panel.childElementCount) return;
     vetoPaintKey = phase.key;
+    const hadMaps = Boolean(panel.querySelector(".scrims-veto-maps"));
     panel.replaceChildren(buildVetoElement(phase));
+    syncVetoMapTiles(phase, { animateRemoval: hadMaps });
   }
 
   async function submitVeto(body) {
@@ -1595,11 +1749,13 @@
   }
 
   const LOBBY_STATE_POLL_MS = 1200;
+  const LOBBY_WS_BACKUP_POLL_MS = 2800;
 
   function stopLobbyStatePoll() {
     if (queuePollTimer == null) return;
     clearInterval(queuePollTimer);
     queuePollTimer = null;
+    lobbyPollMode = "";
   }
 
   function syncLobbyStatePoll() {
@@ -1608,19 +1764,19 @@
       stopLobbyStatePoll();
       return;
     }
-    if (
+    const wsOpen =
       queueWs &&
       queueWsLobbyId === lobby &&
-      queueWs.readyState === WebSocket.OPEN
-    ) {
-      stopLobbyStatePoll();
-      return;
-    }
-    if (queuePollTimer != null) return;
+      queueWs.readyState === WebSocket.OPEN;
+    const mode = wsOpen ? "backup" : "fast";
+    if (queuePollTimer != null && lobbyPollMode === mode) return;
+    stopLobbyStatePoll();
+    lobbyPollMode = mode;
+    const ms = mode === "backup" ? LOBBY_WS_BACKUP_POLL_MS : LOBBY_STATE_POLL_MS;
     queuePollTimer = window.setInterval(() => {
       if (!root) return;
       void refreshScrimQueue();
-    }, LOBBY_STATE_POLL_MS);
+    }, ms);
   }
 
   function connectScrimQueueWebSocket() {
@@ -1719,14 +1875,19 @@
       );
       if (gen !== queueToggleGeneration) return;
       if (action === "leave") {
+        if (Array.isArray(data.slots)) applyServerQueuePayload(data);
         resetScrimsLobbyView();
         return;
       }
       if (data.lobbyClosed) {
+        if (Array.isArray(data.slots)) applyServerQueuePayload(data);
         resetScrimsLobbyView();
         return;
       }
       applyServerQueuePayload(data);
+      if (action === "start" || action === "end" || action === "join") {
+        void refreshScrimQueue({ force: true });
+      }
       if (action === "end") scrimsToast("Match ended — voice channels are being cleaned up.");
       if (data.lobbyId) {
         activeLobbyId = normalizeLobbyCode(data.lobbyId);

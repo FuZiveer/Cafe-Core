@@ -7984,18 +7984,37 @@ html.reduce-motion .keyboard-checker-key {
   width: 100%;
   transition: none;
 }
-#page-scrims .scrims-veto-maps .scrims-veto-map,
 #page-scrims .scrims-veto-maps .scrims-veto-map::after,
 #page-scrims .scrims-veto-maps .scrims-veto-map-name,
 #page-scrims .scrims-veto-maps .scrims-veto-map-meta {
   transition: none !important;
 }
-#page-scrims .scrims-veto-maps.scrims-veto-maps--decider {
-  grid-template-columns: minmax(0, 20rem);
-  justify-content: center;
+#page-scrims .scrims-veto-maps .scrims-veto-map {
+  transition:
+    transform 280ms var(--motion-ease-close),
+    opacity 280ms var(--motion-ease-close) !important;
 }
-#page-scrims .scrims-veto-maps.scrims-veto-maps--decider .scrims-veto-map {
-  min-height: 7.5rem;
+#page-scrims .scrims-veto-maps .scrims-veto-map.is-veto-map-exit {
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+}
+#page-scrims .scrims-veto-maps .scrims-veto-map.is-veto-map-moving {
+  transition: transform 280ms var(--motion-ease-close) !important;
+  z-index: 2;
+}
+#page-scrims .scrims-veto-maps--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#page-scrims .scrims-veto-maps--cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 32rem;
+  margin-inline: auto;
+}
+#page-scrims .scrims-veto-maps--cols-1 {
+  grid-template-columns: minmax(0, 11rem);
+  justify-content: center;
+  margin-inline: auto;
 }
 #page-scrims .scrims-veto-map {
   position: relative;
@@ -8004,8 +8023,10 @@ html.reduce-motion .keyboard-checker-key {
   align-items: center;
   justify-content: flex-end;
   gap: 0.2rem;
-  min-height: 5.75rem;
-  padding: 0.85rem 0.75rem;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 0.65rem 0.5rem 0.55rem;
   overflow: hidden;
   border-radius: 0.75rem;
   border: 1px solid rgb(255 255 255 / 0.12);
@@ -8179,8 +8200,8 @@ html.reduce-motion .keyboard-checker-key {
   cursor: wait;
 }
 @media (max-width: 720px) {
-  #page-scrims .scrims-veto-maps {
-    grid-template-columns: 1fr 1fr;
+  #page-scrims .scrims-veto-maps--cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 #page-scrims .scrims-live-actions {

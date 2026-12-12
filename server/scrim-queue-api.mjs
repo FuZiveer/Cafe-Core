@@ -285,9 +285,12 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
     queue = await enrichScrimQueueTeamNames(queue, lobbyMatchBotKey(queue));
     if (!queue.mapVeto?.firstSide) {
       const built = buildMapVeto(queue);
-      if (built) queue.mapVeto = built;
+      if (built) {
+        queue.mapVeto = built;
+        queue.version = (Number(queue.version) || 0) + 1;
+      }
     }
-    await writeLobby(lobbyId, queue);
+    queue = await writeLobby(lobbyId, queue);
     broadcastScrimLobby(lobbyId, queue);
     sendJson(res, 200, { ok: true, ...queuePayload(queue, user.id) });
     return true;
@@ -387,6 +390,9 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     if (outcome.deleted) {
+      if (outcome.queue) {
+        broadcastScrimLobby(lobbyId, { ...outcome.queue, lobbyId });
+      }
       sendJson(res, 200, {
         ok: true,
         lobbyClosed: true,

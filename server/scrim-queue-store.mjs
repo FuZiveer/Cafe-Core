@@ -362,7 +362,7 @@ function presentVeto(raw) {
   const veto = normalizeMapVeto(raw);
   if (!veto) return null;
   const second = veto.firstSide === "left" ? "right" : "left";
-  const kinds = ["ban", "ban", "ban", "ban", "ban", "ban", "ban", "pick"];
+  const kinds = ["ban", "ban", "ban", "ban", "ban", "ban", "ban", "ban"];
   const actors = [
     veto.firstSide,
     second,
@@ -417,7 +417,7 @@ export async function applyMapVeto(lobbyId, userId, body) {
     if (!veto || veto.startingSide) return { error: "veto_closed" };
     const presented = presentVeto(veto);
     const captainFor = (side) => (side === "left" ? veto.leftCaptainId : veto.rightCaptainId);
-    if (veto.actions.length < 8) {
+    if (veto.actions.length < presented.steps.length) {
       const step = presented.steps[veto.actions.length];
       if (!step || captainFor(step.side) !== uid) return { error: "not_captain" };
       const mapId = String(body?.mapId || "").toLowerCase();
