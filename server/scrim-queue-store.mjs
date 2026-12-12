@@ -579,11 +579,19 @@ export async function listAllLobbies() {
   }
 }
 
-function mapVetoReadyForLivePanel(veto) {
+export function mapVetoReadyForLivePanel(veto) {
   if (!veto) return true;
   if (veto.complete === true) return true;
   const side = veto.startingSide;
   return side === "attack" || side === "defense";
+}
+
+export function shouldProvisionMatchVoice(queue) {
+  if (!computeActiveMatch(queue)) return false;
+  const veto = presentVeto(queue?.mapVeto);
+  if (!mapVetoReadyForLivePanel(veto)) return false;
+  if (queue?.lastMatchVoice?.channels?.length) return false;
+  return true;
 }
 
 export async function listLiveActiveMatches() {

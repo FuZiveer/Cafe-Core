@@ -1297,7 +1297,7 @@
     const showJoinChoices = Boolean(
       signedIn && lobbyContext && !userQueued && !matchLive
     );
-    const showCancelLobby = Boolean(showJoinChoices && youAreHost);
+    const showCancelJoin = showJoinChoices;
     const showCreate = Boolean(
       signedIn && !matchLive && !userQueued && !lobbyContext
     );
@@ -1315,15 +1315,15 @@
     if (joinChoices) {
       joinChoices.classList.toggle("hidden", !showJoinChoices);
       joinChoices.hidden = !showJoinChoices;
-      joinChoices.classList.toggle("is-host", showCancelLobby);
+      joinChoices.classList.toggle("is-host", Boolean(showJoinChoices && youAreHost));
     }
     if (cancelLobbyBtn) {
-      cancelLobbyBtn.classList.toggle("hidden", !showCancelLobby);
-      cancelLobbyBtn.hidden = !showCancelLobby;
+      cancelLobbyBtn.classList.toggle("hidden", !showCancelJoin);
+      cancelLobbyBtn.hidden = !showCancelJoin;
       cancelLobbyBtn.disabled = lobbyRequestInFlight;
       setCtaPending(
         cancelLobbyBtn,
-        showCancelLobby && lobbyRequestInFlight && queuePendingAction === "leave",
+        showCancelJoin && youAreHost && lobbyRequestInFlight && queuePendingAction === "leave",
         "Cancel"
       );
     }
@@ -1749,9 +1749,28 @@
     void lobbyRequest(`/api/scrims/lobbies/${encodeURIComponent(code)}/join`, "join", { role: "admin" });
   }
 
+  function dismissLobbyInviteView() {
+    disconnectScrimQueueWebSocket();
+    activeLobbyId = "";
+    setLobbyInUrl("");
+    slots = Array.from({ length: queueCapacity }, () => null);
+    adminSlots = Array.from({ length: adminCapacity }, () => null);
+    youAreHost = false;
+    youAsAdmin = false;
+    userQueued = false;
+    queueJoinedAt = null;
+    renderQueue();
+    void refreshPublicMatches({ force: true });
+  }
+
   function handleCancelLobby() {
-    if (!activeLobbyId || !youAreHost) return;
-    void lobbyRequest(`/api/scrims/lobbies/${encodeURIComponent(activeLobbyId)}/leave`, "leave");
+    const code = normalizeLobbyCode(activeLobbyId || getLobbyCodeFromUrl());
+    if (!code) return;
+    if (youAreHost) {
+      void lobbyRequest(`/api/scrims/lobbies/${encodeURIComponent(code)}/leave`, "leave");
+      return;
+    }
+    dismissLobbyInviteView();
   }
 
   function handleLeaveLobby() {

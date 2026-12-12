@@ -13,6 +13,7 @@ import {
   applyMapVeto,
   buildMapVeto,
   computeActiveMatch,
+  shouldProvisionMatchVoice,
   normalizeLobbyId,
   queueCount,
   queueMemberIds,
@@ -65,6 +66,7 @@ async function maybeProvisionMatchVoice(lobbyId) {
   }
   const queue = pre;
   if (queue.matchVoicePending) return queue;
+  if (!shouldProvisionMatchVoice(queue)) return queue;
   if (queueCount(queue) < QUEUE_CAP) return queue;
   const ids = queueMemberIds(queue).filter((wid) => /^\d{17,20}$/.test(wid));
   if (ids.length < QUEUE_CAP) return queue;
@@ -287,9 +289,6 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
     }
     await writeLobby(lobbyId, queue);
     broadcastScrimLobby(lobbyId, queue);
-    void maybeProvisionMatchVoice(lobbyId).catch((err) => {
-      console.error("[scrim-queue] background match voice:", err?.message || err);
-    });
     sendJson(res, 200, { ok: true, ...queuePayload(queue, user.id) });
     return true;
   }
@@ -361,6 +360,11 @@ export async function handleScrimQueueApiRequest(req, res, url, cfg) {
       return true;
     }
     broadcastScrimLobby(lobbyId, outcome.queue);
+    if (shouldProvisionMatchVoice(outcome.queue)) {
+      void maybeProvisionMatchVoice(lobbyId).catch((err) => {
+        console.error("[scrim-queue] background match voice:", err?.message || err);
+      });
+    }
     sendJson(res, 200, { ok: true, ...queuePayload(outcome.queue, user.id) });
     return true;
   }
