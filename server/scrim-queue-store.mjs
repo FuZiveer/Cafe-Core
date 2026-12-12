@@ -579,12 +579,20 @@ export async function listAllLobbies() {
   }
 }
 
+function mapVetoReadyForLivePanel(veto) {
+  if (!veto) return true;
+  if (veto.complete === true) return true;
+  const side = veto.startingSide;
+  return side === "attack" || side === "defense";
+}
+
 export async function listLiveActiveMatches() {
   const queues = await listAllLobbies();
   const matches = [];
   for (const queue of queues) {
     const activeMatch = activeMatchPayload(queue);
     if (!activeMatch) continue;
+    if (!mapVetoReadyForLivePanel(activeMatch.veto)) continue;
     matches.push({
       lobbyId: queue.lobbyId || "",
       activeMatch

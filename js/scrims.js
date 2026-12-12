@@ -59,6 +59,25 @@
   let matchesActiveScrollbarDrag = false;
   let matchesActiveScrollSnapOn = true;
 
+  const SCRIMS_MAP_THUMB_BASE = "https://static.stats.cc/siege/maps";
+
+  function scrimsMapThumbUrl(map) {
+    const fromApi = String(map?.image || "").trim();
+    if (fromApi) return fromApi;
+    const slug = String(map?.slug || map?.id || "")
+      .trim()
+      .toLowerCase();
+    if (!slug) return "";
+    return `${SCRIMS_MAP_THUMB_BASE}/${encodeURIComponent(slug)}_thumbnail.webp`;
+  }
+
+  function setScrimsVetoMapBackground(button, map) {
+    const url = scrimsMapThumbUrl(map);
+    if (!url || !button) return;
+    const safe = url.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    button.style.setProperty("--scrims-veto-map-bg", `url("${safe}")`);
+  }
+
   function scrimsMatchScrollBehavior() {
     return document.documentElement.classList.contains("reduce-motion") ? "auto" : "smooth";
   }
@@ -299,6 +318,18 @@
 
   function hasLiveMatch() {
     return Boolean(activeMatch?.teams?.length >= 2);
+  }
+
+  function isMatchVetoComplete(match) {
+    const veto = match?.veto;
+    if (!veto) return true;
+    if (veto.complete === true) return true;
+    const side = veto.startingSide;
+    return side === "attack" || side === "defense";
+  }
+
+  function isMatchVisibleInLivePanel(match) {
+    return Boolean(match?.teams?.length >= 2 && isMatchVetoComplete(match));
   }
 
   function viewerMayEndMatch() {
@@ -706,10 +737,10 @@
   }
 
   function activeMatchesForPanel() {
-    if (activeMatch?.teams?.length >= 2) return [activeMatch];
+    if (isMatchVisibleInLivePanel(activeMatch)) return [activeMatch];
     const fromPublic = publicActiveMatches
       .map((entry) => entry?.activeMatch)
-      .filter((match) => match?.teams?.length >= 2);
+      .filter((match) => isMatchVisibleInLivePanel(match));
     if (fromPublic.length > 0) return fromPublic;
     return [];
   }
@@ -1012,15 +1043,29 @@
     const actorId = turnSide === "right" ? veto.rightCaptainId : veto.leftCaptainId;
     const myTurn = Boolean(myDiscordId() && actorId && String(myDiscordId()) === String(actorId));
     const stepKind = veto.steps?.[phase.step]?.kind || "ban";
+    const pickedAction = (veto.actions || []).find((entry) => entry.kind === "pick");
+    const pickedMapId = pickedAction?.mapId || "";
+    const mapPool = veto.maps || [];
+    const mapsForPhase =
+      phase.name === "side" && pickedMapId
+        ? mapPool.filter((map) => map.id === pickedMapId)
+        : mapPool;
     const maps = document.createElement("div");
-    maps.className = "scrims-veto-maps";
-    for (const map of veto.maps || []) {
+    maps.className =
+      phase.name === "side" && pickedMapId
+        ? "scrims-veto-maps scrims-veto-maps--decider"
+        : "scrims-veto-maps";
+    for (const map of mapsForPhase) {
       const kind = used.get(map.id);
       const action = (veto.actions || []).find((entry) => entry.mapId === map.id);
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.vetoMap = map.id;
       button.setAttribute("aria-label", map.name);
+      setScrimsVetoMapBackground(button, map);
+      const mapBg = document.createElement("span");
+      mapBg.className = "scrims-veto-map-bg";
+      mapBg.setAttribute("aria-hidden", "true");
       const name = document.createElement("span");
       name.className = "scrims-veto-map-name";
       name.textContent = map.name;
@@ -1030,16 +1075,16 @@
         button.className = "scrims-veto-map is-banned";
         button.disabled = true;
         meta.textContent = `Banned (${vetoCaptain(action?.side || "left").team})`;
-      } else if (kind === "pick" || phase.name === "side") {
+      } else if (kind === "pick") {
         button.className = "scrims-veto-map is-decider";
         button.disabled = true;
-        meta.textContent = "Decider";
+        meta.textContent = phase.name === "side" ? "Decider map" : "Decider";
       } else {
         button.className = "scrims-veto-map ui-interactive";
         meta.textContent = stepKind === "pick" ? "Click to pick" : "Click to ban";
         button.disabled = !myTurn || vetoSubmitLock;
       }
-      button.append(name, meta);
+      button.append(mapBg, name, meta);
       maps.appendChild(button);
     }
     wrap.appendChild(maps);
@@ -1047,10 +1092,10 @@
     if (phase.name === "side") {
       const picker = document.createElement("div");
       picker.className = "scrims-veto-side-picker";
-      const picked = (veto.actions || []).find((action) => action.kind === "pick");
+      const sideActor = vetoCaptain(veto.sideSelector);
       const note = document.createElement("p");
       note.className = "scrims-veto-side-note";
-      note.textContent = `Decider locked: ${picked ? mapName(picked.mapId) : "map"} — choose starting side`;
+      note.textContent = `${sideActor.team} is choosing side`;
       const sides = document.createElement("div");
       sides.className = "scrims-veto-sides";
       for (const sideName of ["attack", "defense"]) {
@@ -1307,11 +1352,14 @@
       inviteManaged.classList.toggle("hidden", !showManaged);
       inviteManaged.hidden = !showManaged;
     }
+    const showLeave = Boolean(showManaged && !matchLive);
     if (leaveBtn) {
+      leaveBtn.classList.toggle("hidden", !showLeave);
+      leaveBtn.hidden = !showLeave;
       leaveBtn.disabled = lobbyRequestInFlight;
       setCtaPending(
         leaveBtn,
-        lobbyRequestInFlight && queuePendingAction === "leave",
+        showLeave && lobbyRequestInFlight && queuePendingAction === "leave",
         "Leave lobby"
       );
     }

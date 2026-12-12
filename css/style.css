@@ -7939,39 +7939,85 @@ html.reduce-motion .keyboard-checker-key {
   gap: 0.65rem;
   width: 100%;
 }
+#page-scrims .scrims-veto-maps.scrims-veto-maps--decider {
+  grid-template-columns: minmax(0, 20rem);
+  justify-content: center;
+}
+#page-scrims .scrims-veto-maps.scrims-veto-maps--decider .scrims-veto-map {
+  min-height: 7.5rem;
+}
 #page-scrims .scrims-veto-map {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 0.2rem;
-  min-height: 4.25rem;
+  min-height: 5.75rem;
   padding: 0.85rem 0.75rem;
+  overflow: hidden;
   border-radius: 0.75rem;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  background: rgb(255 255 255 / 0.03);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(12 12 14);
   color: #fff;
   text-align: center;
   cursor: pointer;
+}
+#page-scrims .scrims-veto-map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.15) 0%, rgb(0 0 0 / 0.78) 100%);
+  transition:
+    background-color 150ms linear,
+    opacity 150ms linear;
+}
+#page-scrims .scrims-veto-map-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: rgb(255 255 255 / 0.04);
+  background-image: var(--scrims-veto-map-bg);
+  background-size: cover;
+  background-position: center;
+  transform: scale(1.02);
+  transition:
+    opacity 150ms linear,
+    transform 200ms ease;
+}
+#page-scrims .scrims-veto-map-name,
+#page-scrims .scrims-veto-map-meta {
+  position: relative;
+  z-index: 2;
 }
 #page-scrims .scrims-veto-map-name {
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.85);
 }
 #page-scrims .scrims-veto-map-meta {
   font-size: 0.5625rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(113 113 122);
+  color: rgb(212 212 216);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.9);
 }
 #page-scrims .scrims-veto-map.is-banned {
-  opacity: 0.45;
-  background: rgb(0 0 0 / 0.4);
+  opacity: 0.55;
   border-color: rgb(255 255 255 / 0.05);
   cursor: default;
+}
+#page-scrims .scrims-veto-map.is-banned .scrims-veto-map-bg {
+  opacity: 0.45;
+  filter: grayscale(0.85) brightness(0.65);
+}
+#page-scrims .scrims-veto-map.is-banned::after {
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.45) 0%, rgb(0 0 0 / 0.92) 100%);
 }
 #page-scrims .scrims-veto-map.is-banned .scrims-veto-map-name {
   color: rgb(113 113 122);
@@ -7981,9 +8027,15 @@ html.reduce-motion .keyboard-checker-key {
   color: var(--scrims-accent);
 }
 #page-scrims .scrims-veto-map.is-decider {
-  background: rgb(16 185 129 / 0.15);
-  border-color: rgb(16 185 129 / 0.5);
+  border-color: rgb(16 185 129 / 0.55);
   cursor: default;
+}
+#page-scrims .scrims-veto-map.is-decider::after {
+  background: linear-gradient(
+    180deg,
+    rgb(16 185 129 / 0.22) 0%,
+    rgb(0 0 0 / 0.82) 100%
+  );
 }
 #page-scrims .scrims-veto-map.is-decider .scrims-veto-map-name,
 #page-scrims .scrims-veto-map.is-decider .scrims-veto-map-meta {
@@ -7993,8 +8045,17 @@ html.reduce-motion .keyboard-checker-key {
   cursor: default;
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover {
-  background: rgb(255 30 67 / 0.15);
-  border-color: rgb(255 30 67 / 0.5);
+  border-color: rgb(255 30 67 / 0.55);
+}
+#page-scrims .scrims-veto-map:not(:disabled):hover .scrims-veto-map-bg {
+  transform: scale(1.06);
+}
+#page-scrims .scrims-veto-map:not(:disabled):hover::after {
+  background: linear-gradient(
+    180deg,
+    rgb(255 30 67 / 0.18) 0%,
+    rgb(0 0 0 / 0.82) 100%
+  );
 }
 #page-scrims .scrims-veto-side-picker {
   margin-top: 0.35rem;
@@ -8049,34 +8110,6 @@ html.reduce-motion .keyboard-checker-key {
 }
 #page-scrims .scrims-hero-meta .scrims-live-actions:not(.hidden) {
   margin-left: auto;
-}
-#page-scrims .scrims-cta.scrims-cta--end {
-  width: auto;
-  margin: 0;
-  padding: 0.55rem 1rem;
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  border: 1px solid rgb(255 30 67 / 0.75);
-  border-radius: 0.4rem;
-  background: rgb(255 30 67 / 0.22);
-  color: #fff;
-  box-shadow: none;
-  opacity: 1;
-  filter: none;
-  transition:
-    border-color 150ms linear,
-    background-color 150ms linear;
-}
-#page-scrims .scrims-cta.scrims-cta--end:hover:not(:disabled),
-#page-scrims .scrims-cta.scrims-cta--end:focus-visible:not(:disabled) {
-  filter: none;
-  opacity: 1;
-  background: rgb(255 30 67 / 0.32);
-  border-color: rgb(255 30 67 / 0.95);
-}
-#page-scrims .scrims-cta.scrims-cta--end:disabled {
-  opacity: 0.72;
-  cursor: wait;
 }
 #page-scrims .scrims-veto-sides {
   display: grid;
@@ -8153,10 +8186,9 @@ html.reduce-motion .keyboard-checker-key {
   margin-top: 0;
 }
 #page-scrims .scrims-lobby-managed {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: center;
-  justify-content: center;
   gap: 0.65rem;
   width: 100%;
   margin-top: auto;
@@ -8166,11 +8198,37 @@ html.reduce-motion .keyboard-checker-key {
   display: none !important;
 }
 #page-scrims .scrims-lobby-managed .scrims-cta {
-  width: auto;
-  min-width: 11.5rem;
+  width: 100%;
+  min-width: 0;
   max-width: 16rem;
-  flex: 0 1 auto;
   margin-top: 0;
+}
+#page-scrims .scrims-lobby-managed #scrims-leave-lobby {
+  grid-column: 1;
+  justify-self: start;
+}
+#page-scrims .scrims-lobby-managed #scrims-start-match,
+#page-scrims .scrims-lobby-managed #scrims-end-match {
+  grid-column: 2;
+  justify-self: center;
+}
+#page-scrims .scrims-lobby-managed #scrims-copy-lobby-link {
+  grid-column: 3;
+  justify-self: end;
+}
+@media (max-width: 720px) {
+  #page-scrims .scrims-lobby-managed {
+    grid-template-columns: 1fr;
+    justify-items: stretch;
+  }
+  #page-scrims .scrims-lobby-managed #scrims-leave-lobby,
+  #page-scrims .scrims-lobby-managed #scrims-start-match,
+  #page-scrims .scrims-lobby-managed #scrims-end-match,
+  #page-scrims .scrims-lobby-managed #scrims-copy-lobby-link {
+    grid-column: 1;
+    justify-self: stretch;
+    max-width: none;
+  }
 }
 #page-scrims .scrims-lobby-actions {
   display: grid;
