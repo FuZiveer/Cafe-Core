@@ -8188,7 +8188,8 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-lobby-managed {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: center;
+  align-items: stretch;
+  justify-items: stretch;
   gap: 0.65rem;
   width: 100%;
   margin-top: auto;
@@ -8200,35 +8201,18 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-lobby-managed .scrims-cta {
   width: 100%;
   min-width: 0;
-  max-width: 16rem;
+  max-width: none;
   margin-top: 0;
 }
 #page-scrims .scrims-lobby-managed #scrims-leave-lobby {
   grid-column: 1;
-  justify-self: start;
 }
 #page-scrims .scrims-lobby-managed #scrims-start-match,
 #page-scrims .scrims-lobby-managed #scrims-end-match {
   grid-column: 2;
-  justify-self: center;
 }
 #page-scrims .scrims-lobby-managed #scrims-copy-lobby-link {
   grid-column: 3;
-  justify-self: end;
-}
-@media (max-width: 720px) {
-  #page-scrims .scrims-lobby-managed {
-    grid-template-columns: 1fr;
-    justify-items: stretch;
-  }
-  #page-scrims .scrims-lobby-managed #scrims-leave-lobby,
-  #page-scrims .scrims-lobby-managed #scrims-start-match,
-  #page-scrims .scrims-lobby-managed #scrims-end-match,
-  #page-scrims .scrims-lobby-managed #scrims-copy-lobby-link {
-    grid-column: 1;
-    justify-self: stretch;
-    max-width: none;
-  }
 }
 #page-scrims .scrims-lobby-actions {
   display: grid;
@@ -8241,6 +8225,15 @@ html.reduce-motion .keyboard-checker-key {
 }
 #page-scrims .scrims-lobby-actions .scrims-cta {
   margin-top: 0;
+}
+#page-scrims .scrims-lobby-managed .scrims-cta,
+#page-scrims .scrims-join-choices .scrims-cta,
+#page-scrims .scrims-lobby-actions > .scrims-cta {
+  height: 50px;
+  min-height: 50px;
+  max-height: 50px;
+  padding: 0 1rem;
+  box-sizing: border-box;
 }
 #page-scrims .scrims-cta {
   display: flex;
