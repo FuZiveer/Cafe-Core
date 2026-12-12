@@ -7992,7 +7992,7 @@ html.reduce-motion .keyboard-checker-key {
   text-align: center;
   cursor: pointer;
   transition:
-    border-color var(--motion-duration) var(--motion-ease),
+    border-color var(--motion-duration) var(--motion-ease-close),
     opacity var(--motion-duration) var(--motion-ease);
 }
 #page-scrims .scrims-veto-map::after {
@@ -8014,8 +8014,9 @@ html.reduce-motion .keyboard-checker-key {
   background-size: cover;
   background-position: center;
   transform: scale(1.02);
+  will-change: transform;
   transition:
-    transform var(--motion-duration) var(--motion-ease-open),
+    transform var(--motion-duration) var(--motion-ease-close),
     opacity var(--motion-duration) var(--motion-ease),
     filter var(--motion-duration) var(--motion-ease);
 }
@@ -8353,10 +8354,8 @@ html.reduce-motion .keyboard-checker-key {
   transition-timing-function: var(--motion-ease-open);
 }
 #page-scrims .scrims-cta--copy {
-  background: linear-gradient(180deg, rgb(148 163 184) 0%, rgb(71 85 105) 55%, rgb(51 65 85) 100%);
-  box-shadow:
-    0 0 24px rgb(148 163 184 / 0.32),
-    0 1px 0 rgb(255 255 255 / 0.1) inset;
+  background: rgb(71 85 105);
+  box-shadow: none;
 }
 #page-scrims .scrims-cta--join,
 #page-scrims .scrims-cta--leave {

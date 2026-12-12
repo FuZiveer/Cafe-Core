@@ -673,56 +673,8 @@
     queueTimerId = null;
   }
 
-  function resetQueueTimerToPlainClock(label) {
-    if (!label) return;
-    label.classList.remove("scrims-match-timer");
-    delete label.dataset.matchStartedAt;
-    matchTimerLastSecond.delete(label);
-    if (label.querySelector(".scrims-match-timer-display")) {
-      label.replaceChildren();
-      label.textContent = "00:00";
-    }
-  }
-
   function syncQueueTimer() {
-    const wrap = root?.querySelector("#scrims-queue-timer-wrap");
-    const label = root?.querySelector("#scrims-queue-timer");
-    if (!wrap || !label) return;
-
-    const liveMatch = resolveScrimsLiveMatch();
-    const matchStarted = liveMatch ? Math.max(0, Number(liveMatch.startedAt) || 0) : 0;
-
-    if (liveMatch && matchStarted) {
-      stopQueueTimer();
-      queueJoinedAt = null;
-      wrap.classList.remove("hidden");
-      label.classList.add("scrims-match-timer");
-      label.dataset.matchStartedAt = String(matchStarted);
-      ensureMatchTimerShell(label);
-      ensureMatchLiveTimer();
-      syncMatchLiveTimers();
-      return;
-    }
-
-    resetQueueTimerToPlainClock(label);
-
-    if (!userQueued) {
-      stopQueueTimer();
-      queueJoinedAt = null;
-      wrap.classList.add("hidden");
-      return;
-    }
-    if (!queueJoinedAt) queueJoinedAt = Date.now();
-    wrap.classList.remove("hidden");
-    const tick = () => {
-      if (label && queueJoinedAt) {
-        label.textContent = formatQueueElapsed(Date.now() - queueJoinedAt);
-      }
-    };
-    tick();
-    if (queueTimerId == null) {
-      queueTimerId = window.setInterval(tick, 1000);
-    }
+    stopQueueTimer();
   }
 
   function adminCount() {
@@ -1323,7 +1275,6 @@
     const queueSection = root.querySelector("#scrims-queue");
     const vetoPanel = getVetoPanelEl();
     const lobbyBody = root.querySelector("#scrims-queue-lobby-body");
-    const badgeEl = root.querySelector("#scrims-queue-state-badge");
     const lobbyActions = root.querySelector(".scrims-lobby-actions");
     const createBtn = root.querySelector("#scrims-create-lobby");
     const joinChoices = root.querySelector("#scrims-join-choices");
@@ -1358,20 +1309,6 @@
       lobbyBody.classList.remove("hidden");
       lobbyBody.hidden = false;
     }
-    if (badgeEl) {
-      if (matchLive) {
-        badgeEl.textContent = "Match live";
-        badgeEl.classList.add("scrims-pill--active");
-        badgeEl.classList.remove("scrims-pill--idle");
-      } else {
-        const inLobby = Boolean(activeLobbyId || getLobbyCodeFromUrl());
-        const active = userQueued || count > 0 || adminCount() > 0;
-        badgeEl.textContent = inLobby ? (active ? "Lobby active" : "Lobby open") : "No lobby";
-        badgeEl.classList.toggle("scrims-pill--active", inLobby && active);
-        badgeEl.classList.toggle("scrims-pill--idle", !inLobby || !active);
-      }
-    }
-
     const playersFull = count >= queueCapacity;
     const adminsFull = adminCount() >= adminCapacity;
     const signedIn = Boolean(discord);
