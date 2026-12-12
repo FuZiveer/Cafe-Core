@@ -7449,7 +7449,10 @@ html.reduce-motion .keyboard-checker-key {
   gap: 1.5rem;
 }
 #page-scrims .scrims-hub-stack,
-#page-scrims .scrims-hub-stack *:not(:is(#scrims-veto, #scrims-veto *, .scrims-cta-loader)) {
+#page-scrims .scrims-hub-stack
+  *:not(
+    :is(#scrims-veto, #scrims-veto *, #scrims-matches, #scrims-matches *, .scrims-cta-loader)
+  ) {
   animation: none !important;
   transition-duration: 0s !important;
 }
