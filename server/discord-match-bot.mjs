@@ -307,6 +307,17 @@ async function primaryTeamRole(guild, member, cfg) {
   return teamRoles[0];
 }
 
+const TEAM_VOICE_ALLOW = [
+  PermissionFlagsBits.ViewChannel,
+  PermissionFlagsBits.Connect,
+  PermissionFlagsBits.Speak,
+  PermissionFlagsBits.Stream,
+  PermissionFlagsBits.UseVAD,
+  PermissionFlagsBits.PrioritySpeaker,
+  PermissionFlagsBits.UseSoundboard,
+  PermissionFlagsBits.UseExternalSounds
+];
+
 function teamVoiceOverwrites(guild, roleId) {
   if (!roleId) {
     throw new Error("team_role_required");
@@ -321,11 +332,7 @@ function teamVoiceOverwrites(guild, roleId) {
     {
       id: roleId,
       type: OverwriteType.Role,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.Connect,
-        PermissionFlagsBits.Speak
-      ]
+      allow: TEAM_VOICE_ALLOW
     }
   ];
 }
