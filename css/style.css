@@ -8082,13 +8082,19 @@ html.reduce-motion .keyboard-checker-key {
   border-color: rgb(255 30 67 / 0.55);
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover .scrims-veto-map-bg,
-#page-scrims .scrims-veto-map:not(:disabled):focus-visible .scrims-veto-map-bg {
+#page-scrims .scrims-veto-map:not(:disabled):focus-visible .scrims-veto-map-bg,
+#page-scrims .scrims-veto-map.is-pending .scrims-veto-map-bg {
   transform: scale(1.06);
   transition-timing-function: var(--motion-ease-open);
 }
 #page-scrims .scrims-veto-map:not(:disabled):hover::after,
-#page-scrims .scrims-veto-map:not(:disabled):focus-visible::after {
+#page-scrims .scrims-veto-map:not(:disabled):focus-visible::after,
+#page-scrims .scrims-veto-map.is-pending::after {
   opacity: 0.72;
+}
+#page-scrims .scrims-veto-map.is-pending:not(.is-banned):not(.is-decider) {
+  border-color: rgb(255 30 67 / 0.55);
+  cursor: wait;
 }
 #page-scrims .scrims-veto-side-picker {
   padding-top: 1.25rem;
@@ -8139,9 +8145,23 @@ html.reduce-motion .keyboard-checker-key {
   border-color: rgb(59 130 246 / 0.4);
   transition-timing-function: var(--motion-ease-open);
 }
+#page-scrims .scrims-veto-side--attack.is-pending {
+  background-color: rgb(249 115 22 / 0.4);
+  border-color: rgb(249 115 22 / 0.4);
+  transition-timing-function: var(--motion-ease-open);
+}
+#page-scrims .scrims-veto-side--defense.is-pending {
+  background-color: rgb(59 130 246 / 0.4);
+  border-color: rgb(59 130 246 / 0.4);
+  transition-timing-function: var(--motion-ease-open);
+}
 #page-scrims .scrims-veto-side:disabled {
   opacity: 0.45;
   cursor: default;
+}
+#page-scrims .scrims-veto-side.is-pending:disabled {
+  opacity: 1;
+  cursor: wait;
 }
 @media (max-width: 720px) {
   #page-scrims .scrims-veto-maps {

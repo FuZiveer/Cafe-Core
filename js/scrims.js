@@ -53,6 +53,7 @@
   let vetoPaintKey = "";
   let vetoMatchId = "";
   let vetoSubmitLock = false;
+  let vetoPendingChoice = null;
   let lastMatchPanelSignature = "";
   const matchTimerLastSecond = new WeakMap();
   let matchesActiveScrollAbort = null;
@@ -999,6 +1000,22 @@
     arrow.dataset.point = next;
   }
 
+  function vetoMapIsPending(mapId) {
+    return (
+      vetoSubmitLock &&
+      vetoPendingChoice?.type === "map" &&
+      vetoPendingChoice.id === String(mapId)
+    );
+  }
+
+  function vetoSideIsPending(sideName) {
+    return (
+      vetoSubmitLock &&
+      vetoPendingChoice?.type === "side" &&
+      vetoPendingChoice.id === String(sideName)
+    );
+  }
+
   function patchVetoAfterTurn(phase) {
     const veto = activeMatch?.veto;
     if (!veto) return;
@@ -1024,6 +1041,14 @@
       btn.classList.toggle("is-picked", kind === "pick");
       btn.classList.toggle("is-pick-phase", !kind && stepKind === "pick");
       btn.disabled = !myTurn || vetoSubmitLock || Boolean(kind);
+      const pending = vetoMapIsPending(mapId);
+      btn.classList.toggle("is-pending", pending);
+      btn.toggleAttribute("aria-busy", pending);
+    });
+    root?.querySelectorAll("[data-veto-side]").forEach((btn) => {
+      const pending = vetoSideIsPending(btn.dataset.vetoSide);
+      btn.classList.toggle("is-pending", pending);
+      btn.toggleAttribute("aria-busy", pending);
     });
   }
 
@@ -1115,6 +1140,10 @@
         meta.textContent = stepKind === "pick" ? "Click to pick" : "Click to ban";
         button.disabled = !myTurn || vetoSubmitLock;
       }
+      if (vetoMapIsPending(map.id)) {
+        button.classList.add("is-pending");
+        button.setAttribute("aria-busy", "true");
+      }
       button.append(mapBg, name, meta);
       maps.appendChild(button);
     }
@@ -1132,6 +1161,10 @@
         button.dataset.vetoSide = sideName;
         button.textContent = sideName === "attack" ? "Attackers" : "Defenders";
         button.disabled = !myTurn || vetoSubmitLock;
+        if (vetoSideIsPending(sideName)) {
+          button.classList.add("is-pending");
+          button.setAttribute("aria-busy", "true");
+        }
         sides.appendChild(button);
       }
       picker.append(sides);
@@ -1199,6 +1232,13 @@
     if (vetoSubmitLock) return;
     const lobby = activeLobbyId || getLobbyCodeFromUrl();
     if (!lobby) return;
+    if (body.mapId != null && body.mapId !== "") {
+      vetoPendingChoice = { type: "map", id: String(body.mapId) };
+    } else if (body.startingSide) {
+      vetoPendingChoice = { type: "side", id: String(body.startingSide) };
+    } else {
+      vetoPendingChoice = null;
+    }
     vetoSubmitLock = true;
     renderVetoBoard();
     try {
@@ -1220,6 +1260,7 @@
       }
     } finally {
       vetoSubmitLock = false;
+      vetoPendingChoice = null;
       renderVetoBoard();
     }
   }
@@ -1959,6 +2000,7 @@
     vetoPaintKey = "";
     vetoMatchId = "";
     vetoSubmitLock = false;
+    vetoPendingChoice = null;
     publicActiveMatches = [];
     if (!root) return;
     root.querySelector("#scrims-create-lobby")?.removeEventListener("click", onCreateLobbyClick);
