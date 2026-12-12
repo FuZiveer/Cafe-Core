@@ -60,14 +60,16 @@
   let matchesActiveScrollSnapOn = true;
 
   const SCRIMS_MAP_THUMB_BASE = "https://static.stats.cc/siege/maps";
+  const SCRIMS_MAP_THUMB_SLUGS = { clubhouse: "club-house" };
 
   function scrimsMapThumbUrl(map) {
     const fromApi = String(map?.image || "").trim();
     if (fromApi) return fromApi;
-    const slug = String(map?.slug || map?.id || "")
+    let slug = String(map?.slug || map?.id || "")
       .trim()
       .toLowerCase();
     if (!slug) return "";
+    slug = SCRIMS_MAP_THUMB_SLUGS[slug] || slug;
     return `${SCRIMS_MAP_THUMB_BASE}/${encodeURIComponent(slug)}_thumbnail.webp`;
   }
 

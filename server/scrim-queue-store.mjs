@@ -63,7 +63,7 @@ const MAP_POOL = [
   { id: "bank", name: "Bank", slug: "bank" },
   { id: "border", name: "Border", slug: "border" },
   { id: "chalet", name: "Chalet", slug: "chalet" },
-  { id: "clubhouse", name: "Clubhouse", slug: "clubhouse" },
+  { id: "clubhouse", name: "Clubhouse", slug: "club-house" },
   { id: "consulate", name: "Consulate", slug: "consulate" },
   { id: "kafe", name: "Kafe Dostoyevsky", slug: "kafe-dostoyevsky" },
   { id: "lair", name: "Lair", slug: "lair" },
