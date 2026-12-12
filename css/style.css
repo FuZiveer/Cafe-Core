@@ -7434,7 +7434,6 @@ html.reduce-motion .keyboard-checker-key {
   --scrims-muted: #949ba4;
   --scrims-accent: rgb(255 30 67);
   --scrims-accent-soft: rgb(255 30 67 / 0.18);
-  --scrims-veto-map-motion: 280ms;
   --scrims-matches-active-gap: 1rem;
   --scrims-match-card-h: 10.875rem;
   --scrims-matches-visible-count: 2;
@@ -8019,7 +8018,7 @@ html.reduce-motion .keyboard-checker-key {
   background-position: center;
   transform: scale(1.02);
   transform-origin: center;
-  transition: transform var(--scrims-veto-map-motion) var(--motion-ease-close);
+  transition: transform var(--motion-duration) var(--motion-ease-close);
 }
 #page-scrims .scrims-veto-map-name,
 #page-scrims .scrims-veto-map-meta {
@@ -8090,14 +8089,6 @@ html.reduce-motion .keyboard-checker-key {
 #page-scrims .scrims-veto-map:not(:disabled):hover::after,
 #page-scrims .scrims-veto-map:not(:disabled):focus-visible::after {
   opacity: 0.72;
-}
-#page-scrims #scrims-veto .scrims-veto-map-bg {
-  transition: transform var(--scrims-veto-map-motion) var(--motion-ease-close) !important;
-  transition-property: transform !important;
-  transition-duration: var(--scrims-veto-map-motion) !important;
-}
-html.reduce-motion #page-scrims {
-  --scrims-veto-map-motion: 0ms;
 }
 #page-scrims .scrims-veto-side-picker {
   padding-top: 1.25rem;

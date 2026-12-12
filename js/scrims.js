@@ -336,7 +336,7 @@
   }
 
   function resolveScrimsLiveMatch() {
-    if (activeMatch?.teams?.length >= 2) return activeMatch;
+    if (isMatchVisibleInLivePanel(activeMatch)) return activeMatch;
     const code = normalizeLobbyCode(activeLobbyId || getLobbyCodeFromUrl());
     if (!code) return null;
     for (const entry of publicActiveMatches) {
@@ -1269,7 +1269,8 @@
   function renderQueue() {
     if (!root) return;
     maybeHydrateActiveMatchFromPublic();
-    const matchLive = scrimsUiMatchLive();
+    const matchStarted = hasLiveMatch();
+    const liveMatchShowing = scrimsUiMatchLive();
     const count = queueCount();
     const discord = getDiscordUser();
     const queueSection = root.querySelector("#scrims-queue");
@@ -1293,17 +1294,19 @@
     const slotsEl = root.querySelector("#scrims-queue-slots");
     const persistHint = root.querySelector("#scrims-lobby-persist-hint");
     if (queueSection) {
-      queueSection.classList.toggle("scrims-glass--queue-live", matchLive);
+      queueSection.classList.toggle("scrims-glass--queue-live", liveMatchShowing);
     }
     if (persistHint) {
       const showPersistHint = Boolean(
-        matchLive && (userQueued || viewerInResolvedLiveMatch()) && (activeLobbyId || getLobbyCodeFromUrl())
+        liveMatchShowing &&
+          (userQueued || viewerInResolvedLiveMatch()) &&
+          (activeLobbyId || getLobbyCodeFromUrl())
       );
       persistHint.classList.toggle("hidden", !showPersistHint);
       persistHint.hidden = !showPersistHint;
     }
     syncVetoPanelVisibility();
-    if (matchLive && isMapVetoInProgress() && vetoPanel && !vetoPanel.hidden) {
+    if (matchStarted && isMapVetoInProgress() && vetoPanel && !vetoPanel.hidden) {
       renderVetoBoard();
     }
     if (lobbyBody) {
@@ -1317,13 +1320,13 @@
     const viewingInviteLobby = Boolean(urlLobby && !userQueued);
     const lobbyContext = urlLobby || activeLobbyId;
     const showJoinChoices = Boolean(
-      signedIn && lobbyContext && !userQueued && !matchLive
+      signedIn && lobbyContext && !userQueued && !matchStarted
     );
     const showCancelJoin = showJoinChoices;
     const showCreate = Boolean(
-      signedIn && !matchLive && !userQueued && !lobbyContext
+      signedIn && !matchStarted && !userQueued && !lobbyContext
     );
-    const showSignIn = Boolean(!signedIn && !matchLive);
+    const showSignIn = Boolean(!signedIn && !matchStarted);
 
     if (signInBtn) {
       signInBtn.classList.toggle("hidden", !showSignIn);
@@ -1374,7 +1377,7 @@
       inviteManaged.classList.toggle("hidden", !showManaged);
       inviteManaged.hidden = !showManaged;
     }
-    const showLeave = Boolean(showManaged && !matchLive);
+    const showLeave = Boolean(showManaged && !matchStarted);
     if (leaveBtn) {
       leaveBtn.classList.toggle("hidden", !showLeave);
       leaveBtn.hidden = !showLeave;
@@ -1385,12 +1388,12 @@
         "Leave lobby"
       );
     }
-    const showStartMatch = Boolean(showManaged && (youAsAdmin || youAreHost) && !matchLive);
+    const showStartMatch = Boolean(showManaged && (youAsAdmin || youAreHost) && !matchStarted);
     if (startMatchBtn) {
       startMatchBtn.classList.toggle("hidden", !showStartMatch);
       startMatchBtn.hidden = !showStartMatch;
       startMatchBtn.setAttribute("aria-hidden", showStartMatch ? "false" : "true");
-      startMatchBtn.disabled = lobbyRequestInFlight || matchLive || lobbyOccupantCount() < 2;
+      startMatchBtn.disabled = lobbyRequestInFlight || matchStarted || lobbyOccupantCount() < 2;
       setCtaPending(startMatchBtn, lobbyRequestInFlight && queuePendingAction === "start", "Start match");
     }
     if (liveActions) {
@@ -1399,14 +1402,14 @@
     }
     if (endMatchBtn) {
       const allowedToEnd = viewerMayEndMatch();
-      const showEnd = Boolean(matchLive && showManaged && allowedToEnd);
+      const showEnd = Boolean(matchStarted && showManaged && allowedToEnd);
       const ending = lobbyRequestInFlight && queuePendingAction === "end";
       endMatchBtn.classList.toggle("hidden", !showEnd);
       endMatchBtn.hidden = !showEnd;
       endMatchBtn.disabled = !showEnd || ending;
       setCtaPending(endMatchBtn, ending, "End match");
     }
-    const showCopyLink = Boolean(showManaged && !matchLive);
+    const showCopyLink = Boolean(showManaged && !matchStarted);
     if (copyLinkBtn) {
       copyLinkBtn.classList.toggle("hidden", !showCopyLink);
       copyLinkBtn.hidden = !showCopyLink;
