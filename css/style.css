@@ -9160,6 +9160,14 @@ html.reduce-motion #page-scrims .scrims-match-timer .bl-scrim-digit-strip {
     opacity var(--motion-duration) var(--motion-ease-open),
     visibility 0s linear 0s;
 }
+.cafe-halt-overlay.is-dismissed {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition:
+    opacity var(--motion-duration) var(--motion-ease-close),
+    visibility 0s linear var(--motion-duration);
+}
 .cafe-halt-panel {
   display: flex;
   flex-direction: column;

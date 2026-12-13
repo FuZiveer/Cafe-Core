@@ -3,12 +3,15 @@
 
   const DEFAULT_MESSAGE = "FuZiveer stopped cafe core";
   const POLL_MS = 60000;
+  const OVERLAY_RECONCILE_MS = 500;
   const HALT_VISIBLE_CLASS = "is-visible";
+  const HALT_DISMISSED_CLASS = "is-dismissed";
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
-  let haltStateUpdatedAt = "";
   let pollTimer = null;
+  let overlayReconcileTimer = null;
+  let overlayReconcileFetchTick = 0;
   let haltWs = null;
   let haltWsReconnectTimer = null;
   let haltWsManualClose = false;
@@ -207,27 +210,70 @@
     document.body.classList.remove("cafe-halt-locked");
   }
 
+  function clearOverlayForcedStyles(overlay) {
+    if (!overlay) return;
+    overlay.style.removeProperty("display");
+    overlay.style.removeProperty("visibility");
+    overlay.style.removeProperty("opacity");
+    overlay.style.removeProperty("pointer-events");
+  }
+
   function releaseHaltOverlay(overlay) {
     haltOverlayAnimToken += 1;
     stopHaltGuard();
     document.documentElement.classList.remove("cafe-core-halted");
     if (!overlay) return;
-    const messageNode = overlay.querySelector("[data-cafe-halt-message]");
-    if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
-    overlay.hidden = false;
-    overlay.removeAttribute("hidden");
+    clearOverlayForcedStyles(overlay);
     overlay.classList.remove(HALT_VISIBLE_CLASS);
+    overlay.classList.add(HALT_DISMISSED_CLASS);
     overlay.setAttribute("aria-hidden", "true");
     const ms = transitionMs();
     if (ms <= 0) {
       overlay.hidden = true;
+      overlay.classList.remove(HALT_DISMISSED_CLASS);
       return;
     }
+    overlay.hidden = false;
+    overlay.removeAttribute("hidden");
     hideAfterTransitionTimer = setTimeout(() => {
-      if (!shouldBlockVisitors() && !overlay.classList.contains(HALT_VISIBLE_CLASS)) {
+      if (!shouldBlockVisitors()) {
         overlay.hidden = true;
+        overlay.classList.remove(HALT_DISMISSED_CLASS);
       }
     }, ms + 40);
+  }
+
+  function isVisitorHaltOverlayShown() {
+    const overlay = overlayEl();
+    if (!overlay || overlay.hidden) return false;
+    return overlay.classList.contains(HALT_VISIBLE_CLASS);
+  }
+
+  function syncHaltOverlayToState() {
+    const block = shouldBlockVisitors();
+    const shown = isVisitorHaltOverlayShown();
+    if (block && !shown) {
+      applyHaltOverlay();
+    } else if (!block && (shown || document.documentElement.classList.contains("cafe-core-halted"))) {
+      releaseHaltOverlay(overlayEl());
+    }
+    if (shown || haltStopped) {
+      overlayReconcileFetchTick += 1;
+      if (overlayReconcileFetchTick % 6 === 0) void refreshCafeHalt();
+    } else {
+      overlayReconcileFetchTick = 0;
+    }
+  }
+
+  function startOverlayReconcile() {
+    if (overlayReconcileTimer != null) return;
+    overlayReconcileTimer = window.setInterval(syncHaltOverlayToState, OVERLAY_RECONCILE_MS);
+  }
+
+  function stopOverlayReconcile() {
+    if (overlayReconcileTimer == null) return;
+    clearInterval(overlayReconcileTimer);
+    overlayReconcileTimer = null;
   }
 
   function applyHaltOverlay() {
@@ -246,26 +292,31 @@
     const messageNode = overlay.querySelector("[data-cafe-halt-message]");
     if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
 
+    overlay.classList.remove(HALT_DISMISSED_CLASS);
     document.documentElement.classList.add("cafe-core-halted");
     const showToken = ++haltOverlayAnimToken;
     requestAnimationFrame(() => {
       if (showToken !== haltOverlayAnimToken || !shouldBlockVisitors()) return;
+      clearOverlayForcedStyles(overlay);
       overlay.classList.add(HALT_VISIBLE_CLASS);
       overlay.hidden = false;
       overlay.removeAttribute("hidden");
       overlay.setAttribute("aria-hidden", "false");
       startHaltGuard();
+      startOverlayReconcile();
     });
   }
 
   function applyHaltState(next) {
-    const updatedAt = typeof next?.updatedAt === "string" ? next.updatedAt : "";
-    if (updatedAt && haltStateUpdatedAt && updatedAt < haltStateUpdatedAt) return;
-    if (updatedAt) haltStateUpdatedAt = updatedAt;
     haltStopped = next?.stopped === true;
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;
     applyHaltOverlay();
+    if (shouldBlockVisitors() || isVisitorHaltOverlayShown()) {
+      startOverlayReconcile();
+    } else {
+      stopOverlayReconcile();
+    }
     syncAdminHaltUi();
     window.dispatchEvent(
       new CustomEvent("cafe-halt-change", {
@@ -279,6 +330,7 @@
       const res = await fetch(haltApiUrl(), { method: "GET", credentials: "include", cache: "no-store" });
       if (!res.ok) return false;
       applyHaltState(await res.json());
+      syncHaltOverlayToState();
       return true;
     } catch {
       return false;
@@ -295,7 +347,9 @@
         body: JSON.stringify({ stopped: stopped === true })
       });
       if (!res.ok) return false;
-      applyHaltState(await res.json());
+      const payload = await res.json();
+      applyHaltState(payload);
+      syncHaltOverlayToState();
       return true;
     } catch {
       return false;
@@ -348,6 +402,10 @@
       return;
     }
     haltWs = ws;
+    ws.onopen = () => {
+      if (haltWs !== ws) return;
+      void refreshCafeHalt();
+    };
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(String(event.data || ""));
@@ -471,6 +529,7 @@
     connectCafeHaltWebSocket();
     window.addEventListener("cafe-discord-auth-change", () => {
       applyHaltOverlay();
+      syncHaltOverlayToState();
       syncAdminHaltUi();
     });
     document.addEventListener("visibilitychange", () => {
