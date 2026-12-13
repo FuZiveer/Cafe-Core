@@ -9194,21 +9194,10 @@ html.reduce-motion #page-scrims .scrims-match-timer .bl-scrim-digit-strip {
   line-height: 1.45;
   color: #e2e8f0;
 }
+html.cafe-core-halted,
 html.cafe-core-halted body {
   overflow: hidden;
-}
-html.cafe-core-halted body.cafe-halt-locked {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden !important;
-  touch-action: none;
   overscroll-behavior: none;
-}
-html.cafe-core-halted body.cafe-halt-locked > *:not(#cafe-halt-overlay):not(#cafe-halt-confirm-modal) {
-  pointer-events: none !important;
-  user-select: none !important;
 }
 html.cafe-core-halted #cafe-halt-overlay.is-visible {
   display: flex !important;

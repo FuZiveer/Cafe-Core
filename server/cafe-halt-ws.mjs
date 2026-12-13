@@ -28,7 +28,6 @@ export function broadcastCafeHaltState(state) {
   const normalized = normalizeHaltState(state);
   lastFanoutRevision = normalized.revision || 0;
   const payload = haltMessage(normalized);
-  if (clients.size === 0) return;
   for (const ws of clients) {
     if (ws.readyState !== 1) continue;
     try {

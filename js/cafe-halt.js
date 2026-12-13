@@ -2,34 +2,30 @@
   "use strict";
 
   const DEFAULT_MESSAGE = "FuZiveer stopped cafe core";
-  const POLL_MS = 60000;
-  const OVERLAY_RECONCILE_MS = 500;
+  const POLL_MS = 45000;
+  const INTEGRITY_MS = 900;
   const HALT_VISIBLE_CLASS = "is-visible";
-  const HALT_DISMISSED_CLASS = "is-dismissed";
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
   let haltRevision = 0;
   let pollTimer = null;
-  let overlayReconcileTimer = null;
-  let overlayReconcileFetchTick = 0;
+  let integrityTimer = null;
+  let overlayObserver = null;
   let haltWs = null;
   let haltWsReconnectTimer = null;
   let haltWsManualClose = false;
   let hideAfterTransitionTimer = null;
+  let overlayShowToken = 0;
   let adminBound = false;
   let confirmModalBound = false;
   let overlayTemplateHtml = "";
-  let haltGuardTimer = null;
-  let haltGuardObserver = null;
-  let haltOverlayAnimToken = 0;
   const HALT_SHELL_SKIP_IDS = new Set(["cafe-halt-overlay", "cafe-halt-confirm-modal"]);
-  const HALT_BLOCK_EVENT_TYPES = ["wheel", "touchmove", "keydown", "keyup", "scroll", "click", "pointerdown"];
 
   function apiBase() {
     const o = window.__CAFE_AUTH_ORIGIN;
     if (typeof o === "string" && o.trim()) return o.trim().replace(/\/$/, "");
-    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+    if (window.location.protocol === "http:" || window.location.protocol === "https://") {
       return window.location.origin;
     }
     return "";
@@ -53,6 +49,10 @@
     return String(user?.username || "").trim().toLowerCase() === "fuziveer";
   }
 
+  function shouldBlockVisitors() {
+    return haltStopped && !isCafeHaltAdmin();
+  }
+
   function overlayEl() {
     return document.getElementById("cafe-halt-overlay");
   }
@@ -67,19 +67,9 @@
     document.body.appendChild(modal);
   }
 
-  function prefersReducedMotion() {
-    return document.documentElement.classList.contains("reduce-motion");
-  }
-
-  function transitionMs() {
-    if (prefersReducedMotion()) return 0;
-    const raw = getComputedStyle(document.documentElement).getPropertyValue("--motion-duration").trim();
-    const n = parseFloat(raw);
-    return Number.isFinite(n) ? n * (/ms$/i.test(raw) ? 1 : 1000) : 150;
-  }
-
-  function shouldBlockVisitors() {
-    return haltStopped && !isCafeHaltAdmin();
+  function portalOverlayToBody(overlay) {
+    if (!overlay || overlay.parentElement === document.body) return;
+    document.body.appendChild(overlay);
   }
 
   function captureOverlayTemplate() {
@@ -87,27 +77,31 @@
     if (el) overlayTemplateHtml = el.outerHTML;
   }
 
-  function portalOverlayToBody(overlay) {
-    if (!overlay || overlay.parentElement === document.body) return;
-    document.body.appendChild(overlay);
-  }
-
-  function rebuildOverlay() {
+  function ensureOverlayNode() {
+    let overlay = overlayEl();
+    if (overlay) return overlay;
     if (!overlayTemplateHtml) captureOverlayTemplate();
     if (!overlayTemplateHtml) return null;
     const wrap = document.createElement("div");
     wrap.innerHTML = overlayTemplateHtml.trim();
-    const node = wrap.firstElementChild;
-    if (!node) return null;
-    document.body.appendChild(node);
-    return node;
+    overlay = wrap.firstElementChild;
+    if (!overlay) return null;
+    document.body.appendChild(overlay);
+    return overlay;
   }
 
-  function lockAppShell(locked) {
+  function transitionMs() {
+    if (document.documentElement.classList.contains("reduce-motion")) return 0;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--motion-duration").trim();
+    const n = parseFloat(raw);
+    return Number.isFinite(n) ? n * (/ms$/i.test(raw) ? 1 : 1000) : 150;
+  }
+
+  function setShellInert(inert) {
     for (const child of document.body.children) {
       if (!(child instanceof HTMLElement)) continue;
       if (HALT_SHELL_SKIP_IDS.has(child.id)) continue;
-      if (locked) {
+      if (inert) {
         child.setAttribute("inert", "");
         child.setAttribute("aria-hidden", "true");
         child.dataset.cafeHaltInerted = "1";
@@ -117,214 +111,150 @@
         delete child.dataset.cafeHaltInerted;
       }
     }
-    document.body.classList.toggle("cafe-halt-locked", locked);
+    document.documentElement.classList.toggle("cafe-core-halted", inert);
   }
 
-  function resetScrollPositions() {
-    try {
-      window.scrollTo(0, 0);
-    } catch {
-    }
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-    document.querySelectorAll("#main-content, [data-main-scroll], .main-page").forEach((el) => {
-      if (el instanceof HTMLElement) el.scrollTop = 0;
-    });
-  }
-
-  function onHaltBlockEvent(event) {
+  function onVisitorHaltKeydown(event) {
     if (!shouldBlockVisitors()) return;
-    const overlay = overlayEl();
-    if (overlay && (overlay === event.target || overlay.contains(event.target))) {
+    const key = String(event.key || "");
+    if (key === "F12") {
       event.preventDefault();
       return;
     }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    enforceHaltIntegrity();
-  }
-
-  function setHaltBlockEventsActive(active) {
-    for (const type of HALT_BLOCK_EVENT_TYPES) {
-      document.removeEventListener(type, onHaltBlockEvent, true);
+    if (event.ctrlKey && event.shiftKey && (key === "I" || key === "J" || key === "C")) {
+      event.preventDefault();
+      return;
     }
-    if (!active) return;
-    for (const type of HALT_BLOCK_EVENT_TYPES) {
-      const passive = type === "touchmove" || type === "wheel" || type === "scroll";
-      document.addEventListener(type, onHaltBlockEvent, { capture: true, passive: !passive });
+    if (event.ctrlKey && (key === "u" || key === "U")) {
+      event.preventDefault();
     }
   }
 
-  function enforceHaltIntegrity() {
+  function bindVisitorHaltKeys() {
+    document.removeEventListener("keydown", onVisitorHaltKeydown, true);
     if (!shouldBlockVisitors()) return;
-    document.documentElement.classList.add("cafe-core-halted");
-    let overlay = overlayEl();
-    if (!overlay) overlay = rebuildOverlay();
+    document.addEventListener("keydown", onVisitorHaltKeydown, true);
+  }
+
+  function paintOverlayMessage(overlay) {
+    const node = overlay.querySelector("[data-cafe-halt-message]");
+    if (node) node.textContent = haltMessage || DEFAULT_MESSAGE;
+  }
+
+  function showVisitorHaltOverlay() {
+    const overlay = ensureOverlayNode();
     if (!overlay) return;
     portalOverlayToBody(overlay);
+    paintOverlayMessage(overlay);
+    overlay.style.removeProperty("display");
+    overlay.style.removeProperty("visibility");
+    overlay.style.removeProperty("opacity");
+    overlay.style.removeProperty("pointer-events");
     overlay.hidden = false;
     overlay.removeAttribute("hidden");
-    overlay.style.removeProperty("display");
-    overlay.style.removeProperty("visibility");
-    overlay.style.removeProperty("opacity");
-    overlay.style.removeProperty("pointer-events");
-    overlay.classList.add(HALT_VISIBLE_CLASS);
     overlay.setAttribute("aria-hidden", "false");
-    const messageNode = overlay.querySelector("[data-cafe-halt-message]");
-    if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
-    lockAppShell(true);
-    resetScrollPositions();
-  }
-
-  function startHaltGuard() {
-    if (!shouldBlockVisitors()) return;
-    if (haltGuardTimer != null) return;
-    enforceHaltIntegrity();
-    setHaltBlockEventsActive(true);
-    haltGuardTimer = window.setInterval(enforceHaltIntegrity, 400);
-    if (haltGuardObserver || typeof MutationObserver === "undefined") return;
-    haltGuardObserver = new MutationObserver(() => {
-      if (shouldBlockVisitors()) enforceHaltIntegrity();
+    setShellInert(true);
+    bindVisitorHaltKeys();
+    const token = ++overlayShowToken;
+    requestAnimationFrame(() => {
+      if (token !== overlayShowToken || !shouldBlockVisitors()) return;
+      overlay.classList.add(HALT_VISIBLE_CLASS);
     });
-    haltGuardObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    haltGuardObserver.observe(document.body, { childList: true });
+    startIntegrityWatch();
+  }
+
+  function hideVisitorHaltOverlay() {
+    overlayShowToken += 1;
+    clearTimeout(hideAfterTransitionTimer);
+    stopIntegrityWatch();
+    bindVisitorHaltKeys();
+    setShellInert(false);
     const overlay = overlayEl();
-    if (overlay) {
-      haltGuardObserver.observe(overlay, {
-        attributes: true,
-        attributeFilter: ["class", "hidden", "style", "aria-hidden"]
-      });
-    }
-  }
-
-  function stopHaltGuard() {
-    if (haltGuardTimer != null) {
-      clearInterval(haltGuardTimer);
-      haltGuardTimer = null;
-    }
-    if (haltGuardObserver) {
-      haltGuardObserver.disconnect();
-      haltGuardObserver = null;
-    }
-    setHaltBlockEventsActive(false);
-    lockAppShell(false);
-    document.body.classList.remove("cafe-halt-locked");
-  }
-
-  function clearOverlayForcedStyles(overlay) {
     if (!overlay) return;
-    overlay.style.removeProperty("display");
-    overlay.style.removeProperty("visibility");
-    overlay.style.removeProperty("opacity");
-    overlay.style.removeProperty("pointer-events");
-  }
-
-  function releaseHaltOverlay(overlay) {
-    haltOverlayAnimToken += 1;
-    stopHaltGuard();
-    document.documentElement.classList.remove("cafe-core-halted");
-    if (!overlay) return;
-    clearOverlayForcedStyles(overlay);
     overlay.classList.remove(HALT_VISIBLE_CLASS);
-    overlay.classList.add(HALT_DISMISSED_CLASS);
     overlay.setAttribute("aria-hidden", "true");
     const ms = transitionMs();
     if (ms <= 0) {
       overlay.hidden = true;
-      overlay.classList.remove(HALT_DISMISSED_CLASS);
       return;
     }
-    overlay.hidden = false;
-    overlay.removeAttribute("hidden");
     hideAfterTransitionTimer = setTimeout(() => {
-      if (!shouldBlockVisitors()) {
-        overlay.hidden = true;
-        overlay.classList.remove(HALT_DISMISSED_CLASS);
-      }
-    }, ms + 40);
+      if (!shouldBlockVisitors()) overlay.hidden = true;
+    }, ms + 32);
   }
 
-  function isVisitorHaltOverlayShown() {
-    const overlay = overlayEl();
-    if (!overlay || overlay.hidden) return false;
-    return overlay.classList.contains(HALT_VISIBLE_CLASS);
-  }
-
-  function syncHaltOverlayToState() {
-    const block = shouldBlockVisitors();
-    const shown = isVisitorHaltOverlayShown();
-    if (block && !shown) {
-      applyHaltOverlay();
-    } else if (!block && (shown || document.documentElement.classList.contains("cafe-core-halted"))) {
-      releaseHaltOverlay(overlayEl());
-    }
-    if (shown) {
-      overlayReconcileFetchTick += 1;
-      if (overlayReconcileFetchTick % 6 === 0) void refreshCafeHalt();
-    } else {
-      overlayReconcileFetchTick = 0;
-    }
-  }
-
-  function startOverlayReconcile() {
-    if (overlayReconcileTimer != null) return;
-    overlayReconcileTimer = window.setInterval(syncHaltOverlayToState, OVERLAY_RECONCILE_MS);
-  }
-
-  function stopOverlayReconcile() {
-    if (overlayReconcileTimer == null) return;
-    clearInterval(overlayReconcileTimer);
-    overlayReconcileTimer = null;
-  }
-
-  function applyHaltOverlay() {
-    clearTimeout(hideAfterTransitionTimer);
-    const block = shouldBlockVisitors();
+  function repairVisitorHaltOverlay() {
+    if (!shouldBlockVisitors()) return;
     let overlay = overlayEl();
-
-    if (!block) {
-      releaseHaltOverlay(overlay);
-      return;
-    }
-
-    if (!overlay) overlay = rebuildOverlay();
+    if (!overlay) overlay = ensureOverlayNode();
     if (!overlay) return;
-
-    const messageNode = overlay.querySelector("[data-cafe-halt-message]");
-    if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
-
-    overlay.classList.remove(HALT_DISMISSED_CLASS);
-    document.documentElement.classList.add("cafe-core-halted");
-    const showToken = ++haltOverlayAnimToken;
-    requestAnimationFrame(() => {
-      if (showToken !== haltOverlayAnimToken || !shouldBlockVisitors()) return;
-      clearOverlayForcedStyles(overlay);
-      overlay.classList.add(HALT_VISIBLE_CLASS);
+    portalOverlayToBody(overlay);
+    if (!overlay.classList.contains(HALT_VISIBLE_CLASS) || overlay.hidden) {
+      paintOverlayMessage(overlay);
       overlay.hidden = false;
       overlay.removeAttribute("hidden");
+      overlay.classList.add(HALT_VISIBLE_CLASS);
       overlay.setAttribute("aria-hidden", "false");
-      startHaltGuard();
-      startOverlayReconcile();
-    });
+    }
+    setShellInert(true);
+  }
+
+  function startIntegrityWatch() {
+    if (integrityTimer != null) return;
+    repairVisitorHaltOverlay();
+    integrityTimer = window.setInterval(repairVisitorHaltOverlay, INTEGRITY_MS);
+    if (overlayObserver || typeof MutationObserver === "undefined") return;
+    overlayObserver = new MutationObserver(() => repairVisitorHaltOverlay());
+    const overlay = overlayEl();
+    if (overlay) {
+      overlayObserver.observe(overlay, {
+        attributes: true,
+        attributeFilter: ["class", "hidden", "style", "aria-hidden"]
+      });
+      overlayObserver.observe(document.body, { childList: true });
+    }
+  }
+
+  function stopIntegrityWatch() {
+    if (integrityTimer != null) {
+      clearInterval(integrityTimer);
+      integrityTimer = null;
+    }
+    if (overlayObserver) {
+      overlayObserver.disconnect();
+      overlayObserver = null;
+    }
+    document.removeEventListener("keydown", onVisitorHaltKeydown, true);
+  }
+
+  function syncVisitorHaltUi() {
+    if (shouldBlockVisitors()) showVisitorHaltOverlay();
+    else hideVisitorHaltOverlay();
   }
 
   function applyHaltState(next) {
+    if (!next || next.ok === false) return;
+    const nextStopped = next.stopped === true;
     const rev = Math.max(0, Math.round(Number(next?.revision) || 0));
-    if (haltRevision > 0 && rev < haltRevision) return;
-    if (rev >= haltRevision) haltRevision = rev;
-    haltStopped = next?.stopped === true;
+
+    if (!nextStopped) {
+      haltStopped = false;
+      if (rev > haltRevision) haltRevision = rev;
+      else if (haltRevision > 0) haltRevision += 1;
+    } else {
+      if (haltRevision > 0 && rev > 0 && rev < haltRevision) return;
+      haltStopped = true;
+      if (rev >= haltRevision) haltRevision = rev;
+    }
+
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;
-    applyHaltOverlay();
-    if (shouldBlockVisitors() || isVisitorHaltOverlayShown()) {
-      startOverlayReconcile();
-    } else {
-      stopOverlayReconcile();
-    }
+
+    syncVisitorHaltUi();
     syncAdminHaltUi();
     window.dispatchEvent(
       new CustomEvent("cafe-halt-change", {
-        detail: { stopped: haltStopped, message: haltMessage }
+        detail: { stopped: haltStopped, message: haltMessage, revision: haltRevision }
       })
     );
   }
@@ -334,7 +264,6 @@
       const res = await fetch(haltApiUrl(), { method: "GET", credentials: "include", cache: "no-store" });
       if (!res.ok) return false;
       applyHaltState(await res.json());
-      syncHaltOverlayToState();
       return true;
     } catch {
       return false;
@@ -351,9 +280,7 @@
         body: JSON.stringify({ stopped: stopped === true })
       });
       if (!res.ok) return false;
-      const payload = await res.json();
-      applyHaltState(payload);
-      syncHaltOverlayToState();
+      applyHaltState(await res.json());
       return true;
     } catch {
       return false;
@@ -365,6 +292,41 @@
     pollTimer = setTimeout(() => {
       void refreshCafeHalt().finally(schedulePoll);
     }, POLL_MS);
+  }
+
+  function connectCafeHaltWebSocket() {
+    const base = wsBase();
+    if (!base) return;
+    if (haltWs && (haltWs.readyState === WebSocket.OPEN || haltWs.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+    haltWsManualClose = false;
+    let ws;
+    try {
+      ws = new WebSocket(`${base}/ws/cafe-halt`);
+    } catch {
+      scheduleHaltWsReconnect();
+      return;
+    }
+    haltWs = ws;
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data || ""));
+        if (msg?.type !== "cafe_halt" || msg.ok !== true) return;
+        applyHaltState(msg);
+      } catch {
+      }
+    };
+    ws.onclose = () => {
+      if (haltWs === ws) haltWs = null;
+      scheduleHaltWsReconnect();
+    };
+    ws.onerror = () => {
+      try {
+        ws.close();
+      } catch {
+      }
+    };
   }
 
   function scheduleHaltWsReconnect() {
@@ -389,45 +351,6 @@
       ws.close();
     } catch {
     }
-  }
-
-  function connectCafeHaltWebSocket() {
-    const base = wsBase();
-    if (!base) return;
-    if (haltWs && (haltWs.readyState === WebSocket.OPEN || haltWs.readyState === WebSocket.CONNECTING)) {
-      return;
-    }
-    haltWsManualClose = false;
-    let ws;
-    try {
-      ws = new WebSocket(`${base}/ws/cafe-halt`);
-    } catch {
-      scheduleHaltWsReconnect();
-      return;
-    }
-    haltWs = ws;
-    ws.onopen = () => {
-      if (haltWs !== ws) return;
-      void refreshCafeHalt();
-    };
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(String(event.data || ""));
-        if (msg?.type !== "cafe_halt" || msg.ok !== true) return;
-        applyHaltState(msg);
-      } catch {
-      }
-    };
-    ws.onclose = () => {
-      if (haltWs === ws) haltWs = null;
-      scheduleHaltWsReconnect();
-    };
-    ws.onerror = () => {
-      try {
-        ws.close();
-      } catch {
-      }
-    };
   }
 
   function syncAdminHaltUi() {
@@ -483,19 +406,13 @@
     if (!modal) return;
     confirmModalBound = true;
     portalConfirmModal();
-    const backdrop = document.getElementById("cafe-halt-confirm-backdrop");
-    const noBtn = document.getElementById("cafe-halt-confirm-no");
-    const yesBtn = document.getElementById("cafe-halt-confirm-yes");
-    const onNo = () => closeHaltConfirmModal();
-    backdrop?.addEventListener("click", onNo);
-    noBtn?.addEventListener("click", onNo);
-    yesBtn?.addEventListener("click", () => {
+    document.getElementById("cafe-halt-confirm-backdrop")?.addEventListener("click", closeHaltConfirmModal);
+    document.getElementById("cafe-halt-confirm-no")?.addEventListener("click", closeHaltConfirmModal);
+    document.getElementById("cafe-halt-confirm-yes")?.addEventListener("click", () => {
       closeHaltConfirmModal();
       const adminBtn = document.getElementById("settings-admin-halt-btn");
       if (adminBtn) adminBtn.disabled = true;
-      void setCafeHaltStopped(true).finally(() => {
-        syncAdminHaltUi();
-      });
+      void setCafeHaltStopped(true).finally(() => syncAdminHaltUi());
     });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
@@ -514,9 +431,7 @@
       if (!isCafeHaltAdmin()) return;
       if (haltStopped) {
         btn.disabled = true;
-        void setCafeHaltStopped(false).finally(() => {
-          syncAdminHaltUi();
-        });
+        void setCafeHaltStopped(false).finally(() => syncAdminHaltUi());
         return;
       }
       openHaltConfirmModal();
@@ -529,18 +444,14 @@
     bindHaltConfirmModal();
     bindAdminHaltButton();
     syncAdminHaltUi();
-    void refreshCafeHalt().finally(schedulePoll);
     connectCafeHaltWebSocket();
+    void refreshCafeHalt().finally(schedulePoll);
     window.addEventListener("cafe-discord-auth-change", () => {
-      applyHaltOverlay();
-      syncHaltOverlayToState();
+      syncVisitorHaltUi();
       syncAdminHaltUi();
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") {
-        void refreshCafeHalt();
-        connectCafeHaltWebSocket();
-      }
+      if (document.visibilityState === "visible") void refreshCafeHalt();
     });
     window.addEventListener("pagehide", disconnectCafeHaltWebSocket);
   }
