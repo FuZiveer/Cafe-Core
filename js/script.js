@@ -50,7 +50,7 @@ function isMouseCompareNavEnabled() {
   return navFlags.mouseCompare !== false;
 }
 function isScrimsNavEnabled() {
-  return navFlags.scrims === true;
+  return false;
 }
 function flyoutItemsForMenu(type) {
   return flyoutData[type]?.items || [];
@@ -157,6 +157,7 @@ function isAimTrainerMobileBlocked() {
   }
 }
 function normalizeMainPageKey(pageKey) {
+  if (pageKey === "scrims" && !isScrimsNavEnabled()) return "default";
   if (pageKey === "lineups" && !TIPS_AND_TRICKS_PAGE_ENABLED) return "default";
   if (pageKey === "aim-trainer" && isAimTrainerMobileBlocked()) return "default";
   return pageKey in mainPageIds ? pageKey : "default";
@@ -1465,7 +1466,7 @@ function applyEmptyPageNavDisabledState(root = document) {
       itemId === "tool-videos" ||
       itemId === "strat-tips" ||
       itemId === "tool-aim" ||
-      itemId === "mm-scrims"
+      (itemId === "mm-scrims" && isScrimsNavEnabled())
     ) {
       badge.className = "home-badge home-badge--live";
       badge.textContent = "Functional";
@@ -1704,6 +1705,7 @@ function navigateToFlyoutItem(itemId) {
 }
 window.navigateToMainPage = navigateToMainPage;
 window.navigateToFlyoutItem = navigateToFlyoutItem;
+window.isScrimsNavEnabled = isScrimsNavEnabled;
 function getFlyoutItemIconClasses(item) {
   if (!item) return "fa-solid fa-house";
   const family = item.iconFamily || "fa-solid";
@@ -8193,58 +8195,11 @@ function navFlagsApiUrl() {
   const origin = typeof window.__CAFE_AUTH_ORIGIN === "string" ? window.__CAFE_AUTH_ORIGIN.trim().replace(/\/$/, "") : "";
   return origin ? `${origin}/api/nav-flags` : "/api/nav-flags";
 }
-function syncAdminNavFlagControls() {
-  const scrimsToggle = document.getElementById("settings-admin-scrims-nav");
-  const mouseToggle = document.getElementById("settings-admin-mouse-compare-nav");
-  if (scrimsToggle) {
-    scrimsToggle.checked = navFlags.scrims === true;
-    scrimsToggle.setAttribute("aria-checked", scrimsToggle.checked ? "true" : "false");
-  }
-  if (mouseToggle) {
-    mouseToggle.checked = navFlags.mouseCompare !== false;
-    mouseToggle.setAttribute("aria-checked", mouseToggle.checked ? "true" : "false");
-  }
-}
-async function saveNavFlagsToServer(partial) {
-  if (!isCafeNavAdmin()) return;
-  const body = {
-    scrims: navFlags.scrims === true,
-    mouseCompare: navFlags.mouseCompare !== false,
-    ...partial
-  };
-  try {
-    const res = await fetch(navFlagsApiUrl(), {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    if (res.ok) applyNavFlags(await res.json());
-  } catch {
-  }
-}
-function bindAdminNavFlagControls() {
-  const scrimsToggle = document.getElementById("settings-admin-scrims-nav");
-  if (scrimsToggle && scrimsToggle.dataset.adminNavBound !== "1") {
-    scrimsToggle.dataset.adminNavBound = "1";
-    scrimsToggle.addEventListener("change", () => {
-      void saveNavFlagsToServer({ scrims: scrimsToggle.checked });
-    });
-  }
-  const mouseToggle = document.getElementById("settings-admin-mouse-compare-nav");
-  if (mouseToggle && mouseToggle.dataset.adminNavBound !== "1") {
-    mouseToggle.dataset.adminNavBound = "1";
-    mouseToggle.addEventListener("change", () => {
-      void saveNavFlagsToServer({ mouseCompare: mouseToggle.checked });
-    });
-  }
-}
 function applyNavFlags(next) {
   navFlags = {
-    scrims: next?.scrims === true,
+    scrims: false,
     mouseCompare: next?.mouseCompare !== false
   };
-  syncAdminNavFlagControls();
   applyEmptyPageNavDisabledState(document);
   const flyout = document.getElementById("flyout-panel");
   const flyoutOpen = flyout && !flyout.classList.contains("-translate-x-full") && flyout.getAttribute("aria-hidden") === "false";
@@ -8273,7 +8228,7 @@ function syncAdminSettingsAccess() {
     btn.classList.toggle("hidden", !admin);
   }
   if (!admin && settingsTabId === "admin") setSettingsTab("system", { instant: true });
-  syncAdminNavFlagControls();
+  window.CafeHalt?.syncAdminUi?.();
   syncSettingsTabGlider({ instant: true });
 }
 function initSettingsModal() {
@@ -8322,7 +8277,6 @@ function initSettingsModal() {
       window.startCafeProductTour({ force: true });
     }
   });
-  bindAdminNavFlagControls();
 }
 function initModalEscapeClose() {
   document.addEventListener("keydown", (event2) => {
@@ -8848,7 +8802,11 @@ window.addEventListener("DOMContentLoaded", () => {
     applyEmptyPageNavDisabledState(document);
   let initialKey = window.pageLoader && window.pageLoader.pageKeyFromHash() || "default";
     initialKey = normalizeMainPageKey(initialKey);
-  if (initialKey === "default" && (location.hash || "").replace(/^#/, "").trim().toLowerCase() === "lineups") {
+  const bootHash = (location.hash || "").replace(/^#/, "").trim().toLowerCase();
+  if (
+    initialKey === "default" &&
+    (bootHash === "lineups" || (bootHash === "scrims" && !isScrimsNavEnabled()))
+  ) {
         selectedFlyoutItem = null;
     if (window.pageLoader) window.pageLoader.syncLocationHash("default");
     }
@@ -8860,6 +8818,10 @@ window.addEventListener("DOMContentLoaded", () => {
         if (!window.pageLoader) return;
     let key = window.pageLoader.pageKeyFromHash() || "default";
         key = normalizeMainPageKey(key);
+    const hashPage = (location.hash || "").replace(/^#/, "").trim().toLowerCase();
+    if (key === "default" && hashPage === "scrims" && !isScrimsNavEnabled()) {
+      window.pageLoader.syncLocationHash("default");
+    }
         const syncNav = () => {
             syncNavUiForMainPage(key, { animate: false });
             syncPlaceholderPageView(key);

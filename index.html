@@ -73,6 +73,13 @@
 </head>
 <body class="bg-matte-950 text-slate-200 antialiased h-screen flex overflow-hidden relative">
 
+    <div id="cafe-halt-overlay" class="cafe-halt-overlay" aria-hidden="true" hidden>
+        <div class="cafe-halt-panel" role="status" aria-live="polite">
+            <span class="cafe-halt-spinner" aria-hidden="true"></span>
+            <p class="cafe-halt-message" data-cafe-halt-message>FuZiveer stopped cafe core</p>
+        </div>
+    </div>
+
     <div id="sidebar-nav-tooltip" class="cafe-ui-tooltip sidebar-nav-tooltip tooltip-closed hidden" role="tooltip" aria-hidden="true"></div>
     <div id="topbar-action-tooltip" class="cafe-ui-tooltip topbar-action-tooltip tooltip-closed hidden" role="tooltip" aria-hidden="true"></div>
     <div id="modal-close-tooltip" class="cafe-ui-tooltip modal-close-tooltip tooltip-closed hidden" role="tooltip" aria-hidden="true"></div>
@@ -364,25 +371,13 @@
                     </div>
                 </div>
                 <div id="settings-section-admin" class="settings-modal-section space-y-3 hidden" data-settings-section="admin" hidden>
-                    <div class="settings-row bg-matte-950 rounded-lg p-4 flex items-center justify-between gap-4">
+                    <div class="settings-row bg-matte-950 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div class="min-w-0">
-                            <p class="text-sm font-bold tracking-widest uppercase text-white">Scrims navigation</p>
-                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Show Matchmaking → Scrims for all signed-in visitors. You always see Scrims when signed in as FuZiveer.</p>
+                            <p class="text-sm font-bold tracking-widest uppercase text-white">Site shutdown</p>
+                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Puts every visitor on a full-screen loading state with a transition. State is stored on the server (Upstash) until you enable again.</p>
+                            <p id="settings-admin-halt-status" class="text-xs text-amber-400/90 mt-2 tracking-wide hidden" hidden>Café Core is stopped for everyone else.</p>
                         </div>
-                        <label class="lazer-toggle ui-interactive shrink-0">
-                            <input type="checkbox" id="settings-admin-scrims-nav" role="switch" aria-checked="false" aria-label="Scrims navigation for everyone">
-                            <span class="lazer-slider" aria-hidden="true"></span>
-                        </label>
-                    </div>
-                    <div class="settings-row bg-matte-950 rounded-lg p-4 flex items-center justify-between gap-4">
-                        <div class="min-w-0">
-                            <p class="text-sm font-bold tracking-widest uppercase text-white">Mouse Compare navigation</p>
-                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Show Tools → Mouse Compare in the flyout.</p>
-                        </div>
-                        <label class="lazer-toggle ui-interactive shrink-0">
-                            <input type="checkbox" id="settings-admin-mouse-compare-nav" role="switch" aria-checked="true" aria-label="Mouse Compare navigation">
-                            <span class="lazer-slider" aria-hidden="true"></span>
-                        </label>
+                        <button type="button" id="settings-admin-halt-btn" class="settings-admin-halt-btn cafe-product-tour-next ui-interactive shrink-0" aria-pressed="false">Disable Cafe Core</button>
                     </div>
                 </div>
                 </div>
@@ -528,6 +523,7 @@
     <script src="js/cafe-product-tour.js" defer></script>
     <script src="js/auth-config.js" defer></script>
     <script src="js/cafe-api-status.js" defer></script>
+    <script src="js/cafe-halt.js" defer></script>
     <script src="js/discord-auth.js" defer></script>
     <script src="js/bl-api-client.js" defer></script>
     <script src="js/auth-ui-guard.js" defer></script>

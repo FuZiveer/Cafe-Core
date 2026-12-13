@@ -10,6 +10,7 @@ import { handleScrimUpgrade } from "./bl-scrim-ws.mjs";
 import { handleScrimQueueUpgrade, startScrimLobbyRedisFanout } from "./scrim-queue-ws.mjs";
 import { handleScrimQueueApiRequest } from "./scrim-queue-api.mjs";
 import { handleNavFlagsApiRequest } from "./nav-flags.mjs";
+import { handleCafeHaltApiRequest } from "./cafe-halt.mjs";
 import { purgeAllScrimsMatchStateOnBoot } from "./scrim-queue-store.mjs";
 import { broadcastScrimLobby } from "./scrim-queue-ws.mjs";
 import { handleMatchVoiceApiRequest } from "./match-voice-api.mjs";
@@ -132,6 +133,8 @@ const server = http.createServer(async (req, res) => {
     if (handledScrimQueue) return;
     const handledNavFlags = await handleNavFlagsApiRequest(req, res, url, cfg);
     if (handledNavFlags) return;
+    const handledCafeHalt = await handleCafeHaltApiRequest(req, res, url, cfg);
+    if (handledCafeHalt) return;
   } catch (err) {
     console.error("[auth]", err);
     res.writeHead(500);
