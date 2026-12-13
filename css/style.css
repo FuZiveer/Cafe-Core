@@ -1371,10 +1371,18 @@ body.bl-roster-player-modal-open {
     min-width: 8.5rem;
     overflow: hidden;
 }
+.settings-tab-glider-viewport {
+    position: absolute;
+    inset: var(--settings-tab-padding);
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    border-radius: calc(var(--radius-ui) - 1px);
+}
 .settings-tab-glider {
     position: absolute;
-    left: var(--settings-tab-padding);
-    right: var(--settings-tab-padding);
+    left: 0;
+    right: 0;
     z-index: 0;
   border: none;
     border-radius: var(--radius-ui);

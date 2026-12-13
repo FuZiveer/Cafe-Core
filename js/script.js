@@ -1981,14 +1981,50 @@ function nextGlideSelectorAnimToken(root) {
   if (root) root.dataset.glideAnimToken = String(token);
   return token;
 }
+function readCssLengthPx(raw, contextEl) {
+  const str = String(raw || "").trim();
+  if (!str) return 0;
+  if (str.endsWith("px")) return parseFloat(str) || 0;
+  if (str.endsWith("rem")) {
+    const basis =
+      parseFloat(getComputedStyle(contextEl || document.documentElement).fontSize) ||
+      parseFloat(getComputedStyle(document.documentElement).fontSize) ||
+      16;
+    return (parseFloat(str) || 0) * basis;
+  }
+  return parseFloat(str) || 0;
+}
 function getGlideGapPx(track) {
   const raw = getComputedStyle(track).columnGap || getComputedStyle(track).gap || "0";
-  if (raw.endsWith("px")) return parseFloat(raw) || 0;
-  if (raw.endsWith("rem")) {
-        const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-        return (parseFloat(raw) || 0) * rootPx;
-    }
-    return parseFloat(raw) || 0;
+  return readCssLengthPx(raw, track);
+}
+const VERTICAL_TAB_GLIDER_EXIT_SLACK_PX = 4;
+function getSettingsTabGliderViewport(row, glider) {
+  if (!row) return null;
+  let viewport = row.querySelector(":scope > .settings-tab-glider-viewport");
+  if (!viewport && glider?.parentElement === row) {
+    viewport = document.createElement("div");
+    viewport.className = "settings-tab-glider-viewport";
+    viewport.setAttribute("aria-hidden", "true");
+    row.insertBefore(viewport, glider);
+    viewport.appendChild(glider);
+  }
+  return viewport;
+}
+function getVerticalTabGliderY(viewport, btn) {
+  if (!viewport || !btn) return btn?.offsetTop ?? 0;
+  const vRect = viewport.getBoundingClientRect();
+  const bRect = btn.getBoundingClientRect();
+  return Math.round(bRect.top - vRect.top);
+}
+function verticalTabGliderSlideBounds(viewport, glideHeight) {
+  const h = Math.max(0, glideHeight || 0);
+  const trackH = Math.max(0, viewport?.clientHeight ?? 0);
+  const slack = VERTICAL_TAB_GLIDER_EXIT_SLACK_PX;
+  return {
+    topExit: -(h + slack),
+    bottomExit: trackH + slack
+  };
 }
 function getGlideThumbStepPx(track) {
   const thumb = track.querySelector(".glide-selector-thumb");
@@ -8063,16 +8099,19 @@ function finishVerticalTabGlider(glider, top, height) {
     glider.style.height = `${height}px`;
 }
 function animateVerticalTabGliderCross(row, glider, fromBtn, toBtn, fromIndex, toIndex) {
+  const viewport = getSettingsTabGliderViewport(row, glider);
+  if (!viewport) return;
   const token = nextVerticalTabGliderAnimToken(row);
     const transition = `top ${MOTION_MS}ms ${MOTION_EASE}`;
-    const fromTop = fromBtn.offsetTop;
+    const fromTop = getVerticalTabGliderY(viewport, fromBtn);
     const fromH = fromBtn.offsetHeight;
-    const toTop = toBtn.offsetTop;
+    const toTop = getVerticalTabGliderY(viewport, toBtn);
     const toH = toBtn.offsetHeight;
     const wrapH = fromH;
     const goingDown = toIndex > fromIndex;
-    const exitTop = goingDown ? -(wrapH + 4) : row.clientHeight + 4;
-    const enterTop = goingDown ? row.clientHeight + 4 : -(wrapH + 4);
+    const { topExit, bottomExit } = verticalTabGliderSlideBounds(viewport, wrapH);
+    const exitTop = goingDown ? topExit : bottomExit;
+    const enterTop = goingDown ? bottomExit : topExit;
   const settleGlider = () => {
     if (verticalTabGliderAnimToken(row) !== token) return;
     finishVerticalTabGlider(glider, toTop, toH);
@@ -8112,6 +8151,7 @@ function animateVerticalTabGliderCross(row, glider, fromBtn, toBtn, fromIndex, t
 }
 function syncVerticalTabGlider(row, glider, { instant = false, fromIndex } = {}) {
     if (!row || !glider) return;
+  const viewport = getSettingsTabGliderViewport(row, glider);
   const buttons = [...row.querySelectorAll(".settings-tab-btn")];
   const activeBtn = row.querySelector(".settings-tab-btn.active");
     if (!activeBtn || !buttons.length) return;
@@ -8119,7 +8159,7 @@ function syncVerticalTabGlider(row, glider, { instant = false, fromIndex } = {})
     if (activeIndex < 0) return;
     const prevIndex = fromIndex ?? parseInt(row.dataset.glideIndex ?? String(activeIndex), 10);
     row.dataset.glideIndex = String(activeIndex);
-    const toTop = activeBtn.offsetTop;
+    const toTop = viewport ? getVerticalTabGliderY(viewport, activeBtn) : activeBtn.offsetTop;
     const toH = activeBtn.offsetHeight;
     const reduceMotion = isReducedMotionEnabled();
     if (instant || reduceMotion) {
