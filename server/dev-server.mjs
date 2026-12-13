@@ -11,6 +11,7 @@ import { handleScrimQueueUpgrade, startScrimLobbyRedisFanout } from "./scrim-que
 import { handleScrimQueueApiRequest } from "./scrim-queue-api.mjs";
 import { handleNavFlagsApiRequest } from "./nav-flags.mjs";
 import { handleCafeHaltApiRequest } from "./cafe-halt.mjs";
+import { handleCafeHaltUpgrade, startCafeHaltRedisFanout } from "./cafe-halt-ws.mjs";
 import { purgeAllScrimsMatchStateOnBoot } from "./scrim-queue-store.mjs";
 import { broadcastScrimLobby } from "./scrim-queue-ws.mjs";
 import { handleMatchVoiceApiRequest } from "./match-voice-api.mjs";
@@ -153,6 +154,7 @@ server.on("upgrade", (request, socket, head) => {
   }
   if (handleScrimUpgrade(request, socket, head, pathname)) return;
   if (handleScrimQueueUpgrade(request, socket, head, pathname)) return;
+  if (handleCafeHaltUpgrade(request, socket, head, pathname)) return;
   socket.destroy();
 });
 server.on("error", (err) => {
@@ -224,6 +226,7 @@ server.listen(PORT, "0.0.0.0", () => {
   } else {
     console.log("[cafe] Durable storage (Upstash): scrim record, scrim queue, aim leaderboards");
     startScrimLobbyRedisFanout();
+    startCafeHaltRedisFanout();
   }
   if (process.env.SCRIM_KEEP_MATCHES_ON_BOOT === "1") {
     console.log("[scrim-queue] Skipping live-match purge on boot (SCRIM_KEEP_MATCHES_ON_BOOT=1)");

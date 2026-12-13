@@ -80,7 +80,7 @@
                 <i class="modal-title-icon fa-solid fa-triangle-exclamation w-5 text-center shrink-0 text-sm text-redneon-500" aria-hidden="true"></i>
                 <h3 id="cafe-halt-confirm-title" class="text-sm font-bold tracking-widest uppercase text-white">Stop Café Core?</h3>
             </div>
-            <p class="text-xs text-slate-400 tracking-wide leading-snug">Everyone already on the site keeps using it until they reload. After that they see the stop screen until you turn Café Core back on.</p>
+            <p class="text-xs text-slate-400 tracking-wide leading-snug">Everyone on the site sees the stop screen right away over the live connection. Turning it back on removes the screen for them immediately too.</p>
             <div class="flex items-center justify-end gap-2">
                 <button type="button" id="cafe-halt-confirm-no" class="cafe-product-tour-next ui-interactive">No</button>
                 <button type="button" id="cafe-halt-confirm-yes" class="settings-admin-halt-btn settings-admin-halt-btn--danger cafe-product-tour-next ui-interactive">Yes</button>
@@ -389,7 +389,7 @@
                     <div class="settings-row bg-matte-950 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div class="min-w-0">
                             <p class="text-sm font-bold tracking-widest uppercase text-white">Site shutdown</p>
-                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Stops new sessions after reload (full-screen message). People already on the site are not interrupted until they refresh. Stored on the server (Upstash).</p>
+                            <p class="text-xs text-slate-500 mt-1 tracking-wide leading-snug">Shows the full-screen stop message for everyone instantly (WebSocket). Stored on the server (Upstash) until you enable again.</p>
                             <p id="settings-admin-halt-status" class="text-xs text-amber-400/90 mt-2 tracking-wide hidden" hidden>Café Core is stopped for everyone else.</p>
                         </div>
                         <button type="button" id="settings-admin-halt-btn" class="settings-admin-halt-btn cafe-product-tour-next ui-interactive shrink-0" aria-pressed="false">Disable Cafe Core</button>

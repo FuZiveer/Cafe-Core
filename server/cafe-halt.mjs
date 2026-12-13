@@ -115,6 +115,8 @@ export async function handleCafeHaltApiRequest(req, res, url, cfg) {
       stopped,
       ...(typeof body.message === "string" ? { message: body.message } : {})
     });
+    const { broadcastCafeHaltState } = await import("./cafe-halt-ws.mjs");
+    broadcastCafeHaltState(state);
     sendJson(res, 200, { ok: true, stopped: state.stopped, message: state.message, updatedAt: state.updatedAt });
     return true;
   }

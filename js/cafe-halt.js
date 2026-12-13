@@ -2,13 +2,15 @@
   "use strict";
 
   const DEFAULT_MESSAGE = "FuZiveer stopped cafe core";
-  const POLL_MS = 20000;
+  const POLL_MS = 60000;
   const HALT_VISIBLE_CLASS = "is-visible";
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
-  let showHaltOverlayForVisitors = false;
   let pollTimer = null;
+  let haltWs = null;
+  let haltWsReconnectTimer = null;
+  let haltWsManualClose = false;
   let hideAfterTransitionTimer = null;
   let adminBound = false;
   let confirmModalBound = false;
@@ -30,6 +32,14 @@
   function haltApiUrl() {
     const base = apiBase();
     return base ? `${base}/api/cafe-halt` : "/api/cafe-halt";
+  }
+
+  function wsBase() {
+    const base = apiBase();
+    if (!base) return "";
+    if (base.startsWith("https://")) return `wss://${base.slice(8)}`;
+    if (base.startsWith("http://")) return `ws://${base.slice(7)}`;
+    return "";
   }
 
   function isCafeHaltAdmin() {
@@ -63,7 +73,7 @@
   }
 
   function shouldBlockVisitors() {
-    return haltStopped && showHaltOverlayForVisitors && !isCafeHaltAdmin();
+    return haltStopped && !isCafeHaltAdmin();
   }
 
   function captureOverlayTemplate() {
@@ -229,23 +239,10 @@
     }, ms + 40);
   }
 
-  function updateVisitorOverlayPolicy(prevStopped, source) {
-    if (isCafeHaltAdmin()) return;
-    if (source === "boot") {
-      showHaltOverlayForVisitors = haltStopped;
-      return;
-    }
-    if (!haltStopped && prevStopped) {
-      showHaltOverlayForVisitors = false;
-    }
-  }
-
-  function applyHaltState(next, { source = "poll" } = {}) {
-    const prevStopped = haltStopped;
+  function applyHaltState(next) {
     haltStopped = next?.stopped === true;
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;
-    updateVisitorOverlayPolicy(prevStopped, source);
     applyHaltOverlay();
     syncAdminHaltUi();
     window.dispatchEvent(
@@ -255,11 +252,11 @@
     );
   }
 
-  async function refreshCafeHalt(source = "poll") {
+  async function refreshCafeHalt() {
     try {
       const res = await fetch(haltApiUrl(), { method: "GET", credentials: "include", cache: "no-store" });
       if (!res.ok) return false;
-      applyHaltState(await res.json(), { source });
+      applyHaltState(await res.json());
       return true;
     } catch {
       return false;
@@ -276,7 +273,7 @@
         body: JSON.stringify({ stopped: stopped === true })
       });
       if (!res.ok) return false;
-      applyHaltState(await res.json(), { source: "admin" });
+      applyHaltState(await res.json());
       return true;
     } catch {
       return false;
@@ -286,8 +283,67 @@
   function schedulePoll() {
     clearTimeout(pollTimer);
     pollTimer = setTimeout(() => {
-      void refreshCafeHalt("poll").finally(schedulePoll);
+      void refreshCafeHalt().finally(schedulePoll);
     }, POLL_MS);
+  }
+
+  function scheduleHaltWsReconnect() {
+    if (haltWsManualClose) return;
+    clearTimeout(haltWsReconnectTimer);
+    haltWsReconnectTimer = setTimeout(() => {
+      haltWsReconnectTimer = null;
+      connectCafeHaltWebSocket();
+    }, 3000);
+  }
+
+  function disconnectCafeHaltWebSocket() {
+    haltWsManualClose = true;
+    clearTimeout(haltWsReconnectTimer);
+    haltWsReconnectTimer = null;
+    const ws = haltWs;
+    haltWs = null;
+    if (!ws) return;
+    ws.onclose = null;
+    ws.onerror = null;
+    try {
+      ws.close();
+    } catch {
+    }
+  }
+
+  function connectCafeHaltWebSocket() {
+    const base = wsBase();
+    if (!base) return;
+    if (haltWs && (haltWs.readyState === WebSocket.OPEN || haltWs.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+    haltWsManualClose = false;
+    let ws;
+    try {
+      ws = new WebSocket(`${base}/ws/cafe-halt`);
+    } catch {
+      scheduleHaltWsReconnect();
+      return;
+    }
+    haltWs = ws;
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data || ""));
+        if (msg?.type !== "cafe_halt" || msg.ok !== true) return;
+        applyHaltState(msg);
+      } catch {
+      }
+    };
+    ws.onclose = () => {
+      if (haltWs === ws) haltWs = null;
+      scheduleHaltWsReconnect();
+    };
+    ws.onerror = () => {
+      try {
+        ws.close();
+      } catch {
+      }
+    };
   }
 
   function syncAdminHaltUi() {
@@ -389,14 +445,19 @@
     bindHaltConfirmModal();
     bindAdminHaltButton();
     syncAdminHaltUi();
-    void refreshCafeHalt("boot").finally(schedulePoll);
+    void refreshCafeHalt().finally(schedulePoll);
+    connectCafeHaltWebSocket();
     window.addEventListener("cafe-discord-auth-change", () => {
       applyHaltOverlay();
       syncAdminHaltUi();
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void refreshCafeHalt("poll");
+      if (document.visibilityState === "visible") {
+        void refreshCafeHalt();
+        connectCafeHaltWebSocket();
+      }
     });
+    window.addEventListener("pagehide", disconnectCafeHaltWebSocket);
   }
 
   window.CafeHalt = {
