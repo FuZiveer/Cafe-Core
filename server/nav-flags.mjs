@@ -14,7 +14,7 @@ function defaultNavFlags() {
 
 export function normalizeNavFlags(raw) {
   return {
-    scrims: false,
+    scrims: raw?.scrims === true,
     mouseCompare: raw?.mouseCompare !== false
   };
 }

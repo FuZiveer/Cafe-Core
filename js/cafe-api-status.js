@@ -7,6 +7,14 @@
   let reachable = null;
   let pollTimer = null;
   let pingInFlight = null;
+  let lastNavFlagsFromPing = null;
+  function normalizeNavFlagsPayload(data) {
+    if (!data || data.ok !== true) return null;
+    return {
+      scrims: data.scrims === true,
+      mouseCompare: data.mouseCompare !== false
+    };
+  }
   function apiBase() {
     const o = window.__CAFE_AUTH_ORIGIN;
     if (typeof o === "string" && o.trim()) return o.trim().replace(/\/$/, "");
@@ -82,6 +90,7 @@
   async function checkApiReachability() {
     if (!shouldMonitorApi()) return true;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      lastNavFlagsFromPing = null;
       setReachable(false, { reason: "browser-offline" });
       return false;
     }
@@ -100,13 +109,17 @@
         });
         if (timeoutId) clearTimeout(timeoutId);
         if (!res.ok) {
+          lastNavFlagsFromPing = null;
           setReachable(false, { reason: `http-${res.status}` });
           return false;
         }
+        const data = await res.json();
+        lastNavFlagsFromPing = normalizeNavFlagsPayload(data);
         setReachable(true, { reason: "ping" });
         return true;
       } catch {
         if (timeoutId) clearTimeout(timeoutId);
+        lastNavFlagsFromPing = null;
         setReachable(false, { reason: "network" });
         return false;
       } finally {
@@ -155,6 +168,9 @@
     setReachable,
     isReachable() {
       return reachable === true;
+    },
+    getNavFlagsFromLastPing() {
+      return lastNavFlagsFromPing;
     }
   };
   if (document.readyState === "loading") {

@@ -50,7 +50,7 @@ function isMouseCompareNavEnabled() {
   return navFlags.mouseCompare !== false;
 }
 function isScrimsNavEnabled() {
-  return false;
+  return navFlags.scrims === true;
 }
 function flyoutItemsForMenu(type) {
   return flyoutData[type]?.items || [];
@@ -1466,7 +1466,7 @@ function applyEmptyPageNavDisabledState(root = document) {
       itemId === "tool-videos" ||
       itemId === "strat-tips" ||
       itemId === "tool-aim" ||
-      (itemId === "mm-scrims" && isScrimsNavEnabled())
+      itemId === "mm-scrims"
     ) {
       badge.className = "home-badge home-badge--live";
       badge.textContent = "Functional";
@@ -1705,7 +1705,6 @@ function navigateToFlyoutItem(itemId) {
 }
 window.navigateToMainPage = navigateToMainPage;
 window.navigateToFlyoutItem = navigateToFlyoutItem;
-window.isScrimsNavEnabled = isScrimsNavEnabled;
 function getFlyoutItemIconClasses(item) {
   if (!item) return "fa-solid fa-house";
   const family = item.iconFamily || "fa-solid";
@@ -4419,7 +4418,6 @@ function bindNumericToolFieldLiveUpdate(input, handler, options = {}) {
   input.dataset.toolNumericLiveBound = "1";
   input._toolNumericLiveHandler = handler;
   input.addEventListener("input", onInput);
-  input.addEventListener("keyup", invokeHandler);
   input.addEventListener("change", invokeHandler);
   input.addEventListener("paste", () => requestAnimationFrame(invokeHandler));
 }
@@ -7043,7 +7041,8 @@ function applyFlyoutMenuContent(type) {
     if (item.type === "divider") {
       return `<div class="flyout-rule flyout-rule--section" role="separator" aria-hidden="true"></div>`;
     }
-        const navDisabled = !item.href && isFlyoutItemNavDisabled(item.id);
+        const flyoutReason = item.href ? null : flyoutNavDisabledReason(item.id);
+        const navDisabled = flyoutReason != null;
         const isSelected = !item.href && !navDisabled && selectedFlyoutItem === item.id;
     const iconFamily = item.iconFamily || "fa-solid";
     const itemClasses = `flyout-item group relative z-10 w-full h-12 flex items-center space-x-2 px-4 rounded-lg text-slate-400 hover:text-white hover:bg-matte-800 text-left${navDisabled ? " flyout-item--disabled is-nav-disabled" : ""}${isSelected ? " active-flyout" : ""}`;
@@ -8197,7 +8196,7 @@ function navFlagsApiUrl() {
 }
 function applyNavFlags(next) {
   navFlags = {
-    scrims: false,
+    scrims: next?.scrims === true,
     mouseCompare: next?.mouseCompare !== false
   };
   applyEmptyPageNavDisabledState(document);
@@ -8206,8 +8205,27 @@ function applyNavFlags(next) {
   if (flyoutOpen && activeFlyoutType) applyFlyoutMenuContent(activeFlyoutType);
 }
 async function refreshNavFlags() {
+  const api = window.CafeApiStatus;
+  if (typeof api?.shouldMonitorApi === "function" && api.shouldMonitorApi()) {
+    const cached = api.getNavFlagsFromLastPing?.();
+    if (cached) {
+      applyNavFlags(cached);
+      return;
+    }
+    try {
+      const ok = await api.check?.();
+      if (ok) {
+        const fromPing = api.getNavFlagsFromLastPing?.();
+        if (fromPing) {
+          applyNavFlags(fromPing);
+          return;
+        }
+      }
+    } catch {
+    }
+  }
   try {
-    const res = await fetch(navFlagsApiUrl(), { credentials: "include" });
+    const res = await fetch(navFlagsApiUrl(), { credentials: "include", cache: "no-store" });
     if (res.ok) {
       applyNavFlags(await res.json());
       return;
@@ -8228,7 +8246,6 @@ function syncAdminSettingsAccess() {
     btn.classList.toggle("hidden", !admin);
   }
   if (!admin && settingsTabId === "admin") setSettingsTab("system", { instant: true });
-  window.CafeHalt?.syncAdminUi?.();
   syncSettingsTabGlider({ instant: true });
 }
 function initSettingsModal() {
@@ -8802,11 +8819,7 @@ window.addEventListener("DOMContentLoaded", () => {
     applyEmptyPageNavDisabledState(document);
   let initialKey = window.pageLoader && window.pageLoader.pageKeyFromHash() || "default";
     initialKey = normalizeMainPageKey(initialKey);
-  const bootHash = (location.hash || "").replace(/^#/, "").trim().toLowerCase();
-  if (
-    initialKey === "default" &&
-    (bootHash === "lineups" || (bootHash === "scrims" && !isScrimsNavEnabled()))
-  ) {
+  if (initialKey === "default" && (location.hash || "").replace(/^#/, "").trim().toLowerCase() === "lineups") {
         selectedFlyoutItem = null;
     if (window.pageLoader) window.pageLoader.syncLocationHash("default");
     }
@@ -8818,10 +8831,6 @@ window.addEventListener("DOMContentLoaded", () => {
         if (!window.pageLoader) return;
     let key = window.pageLoader.pageKeyFromHash() || "default";
         key = normalizeMainPageKey(key);
-    const hashPage = (location.hash || "").replace(/^#/, "").trim().toLowerCase();
-    if (key === "default" && hashPage === "scrims" && !isScrimsNavEnabled()) {
-      window.pageLoader.syncLocationHash("default");
-    }
         const syncNav = () => {
             syncNavUiForMainPage(key, { animate: false });
             syncPlaceholderPageView(key);

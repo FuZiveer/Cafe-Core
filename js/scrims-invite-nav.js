@@ -39,13 +39,7 @@
     return `${next.pathname}${next.search}${next.hash}`;
   }
 
-  function scrimsNavOpen() {
-    if (typeof window.isScrimsNavEnabled === "function") return window.isScrimsNavEnabled();
-    return false;
-  }
-
   function navigateScrimsInvite(href) {
-    if (!scrimsNavOpen()) return false;
     let url;
     try {
       url = new URL(href, location.href);
@@ -113,7 +107,6 @@
   );
 
   function requestHandoffIfDuplicateTab() {
-    if (!scrimsNavOpen()) return;
     let url;
     try {
       url = new URL(location.href);
