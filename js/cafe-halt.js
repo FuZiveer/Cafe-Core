@@ -7,6 +7,7 @@
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
+  let haltStateUpdatedAt = "";
   let pollTimer = null;
   let haltWs = null;
   let haltWsReconnectTimer = null;
@@ -17,6 +18,7 @@
   let overlayTemplateHtml = "";
   let haltGuardTimer = null;
   let haltGuardObserver = null;
+  let haltOverlayAnimToken = 0;
   const HALT_SHELL_SKIP_IDS = new Set(["cafe-halt-overlay", "cafe-halt-confirm-modal"]);
   const HALT_BLOCK_EVENT_TYPES = ["wheel", "touchmove", "keydown", "keyup", "scroll", "click", "pointerdown"];
 
@@ -171,6 +173,7 @@
   }
 
   function startHaltGuard() {
+    if (!shouldBlockVisitors()) return;
     if (haltGuardTimer != null) return;
     enforceHaltIntegrity();
     setHaltBlockEventsActive(true);
@@ -204,42 +207,61 @@
     document.body.classList.remove("cafe-halt-locked");
   }
 
-  function applyHaltOverlay() {
-    const overlay = overlayEl();
+  function releaseHaltOverlay(overlay) {
+    haltOverlayAnimToken += 1;
+    stopHaltGuard();
+    document.documentElement.classList.remove("cafe-core-halted");
     if (!overlay) return;
-    const block = shouldBlockVisitors();
     const messageNode = overlay.querySelector("[data-cafe-halt-message]");
     if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
-
-    clearTimeout(hideAfterTransitionTimer);
-
-    if (block) {
-      document.documentElement.classList.add("cafe-core-halted");
-      requestAnimationFrame(() => {
-        overlay.classList.add(HALT_VISIBLE_CLASS);
-        startHaltGuard();
-      });
-      return;
-    }
-
-    stopHaltGuard();
+    overlay.hidden = false;
+    overlay.removeAttribute("hidden");
     overlay.classList.remove(HALT_VISIBLE_CLASS);
-    document.documentElement.classList.remove("cafe-core-halted");
+    overlay.setAttribute("aria-hidden", "true");
     const ms = transitionMs();
     if (ms <= 0) {
       overlay.hidden = true;
-      overlay.setAttribute("aria-hidden", "true");
       return;
     }
     hideAfterTransitionTimer = setTimeout(() => {
-      if (!overlay.classList.contains(HALT_VISIBLE_CLASS)) {
+      if (!shouldBlockVisitors() && !overlay.classList.contains(HALT_VISIBLE_CLASS)) {
         overlay.hidden = true;
-        overlay.setAttribute("aria-hidden", "true");
       }
     }, ms + 40);
   }
 
+  function applyHaltOverlay() {
+    clearTimeout(hideAfterTransitionTimer);
+    const block = shouldBlockVisitors();
+    let overlay = overlayEl();
+
+    if (!block) {
+      releaseHaltOverlay(overlay);
+      return;
+    }
+
+    if (!overlay) overlay = rebuildOverlay();
+    if (!overlay) return;
+
+    const messageNode = overlay.querySelector("[data-cafe-halt-message]");
+    if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
+
+    document.documentElement.classList.add("cafe-core-halted");
+    const showToken = ++haltOverlayAnimToken;
+    requestAnimationFrame(() => {
+      if (showToken !== haltOverlayAnimToken || !shouldBlockVisitors()) return;
+      overlay.classList.add(HALT_VISIBLE_CLASS);
+      overlay.hidden = false;
+      overlay.removeAttribute("hidden");
+      overlay.setAttribute("aria-hidden", "false");
+      startHaltGuard();
+    });
+  }
+
   function applyHaltState(next) {
+    const updatedAt = typeof next?.updatedAt === "string" ? next.updatedAt : "";
+    if (updatedAt && haltStateUpdatedAt && updatedAt < haltStateUpdatedAt) return;
+    if (updatedAt) haltStateUpdatedAt = updatedAt;
     haltStopped = next?.stopped === true;
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;
