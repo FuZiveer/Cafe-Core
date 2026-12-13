@@ -4884,11 +4884,17 @@ function msToReactionChartX(ms, plotX, plotW) {
   const t = (ms - REACTION_TIME_CHART_MIN_MS) / span;
   return plotX + Math.max(0, Math.min(1, t)) * plotW;
 }
+function cafeThemeAccentHex() {
+  const fromApi = window.CafeTheme?.accentColor?.();
+  if (fromApi) return fromApi;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--theme-accent-500").trim();
+  return accent || "#ff1e43";
+}
 function reactionTimeScoreColor(ms) {
   if (ms <= 220) return "#4caf50";
   if (ms <= 280) return "#94a3b8";
   if (ms <= 340) return "#f59e0b";
-  return "#ff1e43";
+  return cafeThemeAccentHex();
 }
 function renderReactionTimeDistributionChart(avgMs) {
   const svg = document.getElementById("reaction-time-distribution-svg");
@@ -4932,9 +4938,10 @@ function renderReactionTimeDistributionChart(avgMs) {
   }
   if (avgMs != null) {
     const userX = msToReactionChartX(avgMs, pad.l, plotW);
+    const accent = cafeThemeAccentHex();
     parts.push(
-      `<line x1="${userX.toFixed(2)}" y1="${pad.t}" x2="${userX.toFixed(2)}" y2="${pad.t + plotH}" stroke="#ff1e43" stroke-width="2"/>`,
-      `<text x="${userX.toFixed(2)}" y="10" text-anchor="middle" dominant-baseline="hanging" fill="#ff1e43" font-size="10" font-weight="600" font-family="inherit">YOU ${avgMs}</text>`
+      `<line x1="${userX.toFixed(2)}" y1="${pad.t}" x2="${userX.toFixed(2)}" y2="${pad.t + plotH}" stroke="${accent}" stroke-width="2"/>`,
+      `<text x="${userX.toFixed(2)}" y="10" text-anchor="middle" dominant-baseline="hanging" fill="${accent}" font-size="10" font-weight="600" font-family="inherit">YOU ${avgMs}</text>`
     );
     svg.setAttribute(
       "aria-label",
@@ -5006,8 +5013,9 @@ function renderReactionTimeHistoryChart(scores) {
   const avg = meanReactionTimeMs(scores);
   if (avg != null) {
     const ay = reactionTimeHistoryY(avg, axis.ymin, axis.ymax, pad.t, plotH);
+    const accent = cafeThemeAccentHex();
     parts.push(
-      `<line x1="${pad.l}" y1="${ay.toFixed(2)}" x2="${pad.l + plotW}" y2="${ay.toFixed(2)}" stroke="#ff1e43" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.9"/>`
+      `<line x1="${pad.l}" y1="${ay.toFixed(2)}" x2="${pad.l + plotW}" y2="${ay.toFixed(2)}" stroke="${accent}" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.9"/>`
     );
   }
   points.forEach((p, i) => {
@@ -7177,12 +7185,15 @@ function closeFlyout() {
 const SETTINGS_STORAGE_KEY = "cafeCoreSettings";
 const UI_SOUND_PRESET_IDS = ["standard", "soft", "bright"];
 const UI_REFRESH_HZ_VALUES = [60, 120, 240];
+const CAFE_THEME_IDS =
+  window.CafeTheme?.ids || ["raven", "arctic", "ember", "grove", "amethyst", "sakura"];
 const defaultSettings = {
     compactSidebar: null,
     systemSounds: false,
   uiSoundPreset: "standard",
     interfaceRefreshHz: 240,
-  reducedMotion: false
+  reducedMotion: false,
+  colorTheme: "raven"
 };
 let appSettings = { ...defaultSettings };
 let settingsModalOpen = false;
@@ -7540,7 +7551,8 @@ function loadAppSettings() {
     systemSounds: typeof parsed.systemSounds === "boolean" ? parsed.systemSounds : defaultSettings.systemSounds,
     uiSoundPreset: UI_SOUND_PRESET_IDS.includes(parsed.uiSoundPreset) ? parsed.uiSoundPreset : defaultSettings.uiSoundPreset,
     interfaceRefreshHz: UI_REFRESH_HZ_VALUES.includes(Number(parsed.interfaceRefreshHz)) ? Number(parsed.interfaceRefreshHz) : defaultSettings.interfaceRefreshHz,
-    reducedMotion: !!parsed.reducedMotion
+    reducedMotion: !!parsed.reducedMotion,
+    colorTheme: CAFE_THEME_IDS.includes(parsed.colorTheme) ? parsed.colorTheme : defaultSettings.colorTheme
   };
 }
 function saveAppSettings() {
@@ -7604,7 +7616,71 @@ function initSettingsUiSoundGlide() {
     });
     syncSettingsUiSoundGlide();
 }
+function syncSettingsThemePicker() {
+  const grid = document.getElementById("settings-theme-grid");
+  if (!grid) return;
+  const active = CAFE_THEME_IDS.includes(appSettings.colorTheme) ? appSettings.colorTheme : "raven";
+  grid.querySelectorAll(".settings-theme-card[data-cafe-theme]").forEach((btn) => {
+    const selected = btn.dataset.cafeTheme === active;
+    btn.classList.toggle("is-selected", selected);
+    btn.setAttribute("aria-checked", selected ? "true" : "false");
+  });
+}
+function buildSettingsThemePicker() {
+  const grid = document.getElementById("settings-theme-grid");
+  if (!grid || grid.dataset.themePickerBuilt === "1") return;
+  grid.dataset.themePickerBuilt = "1";
+  const meta = window.CafeTheme?.meta || {};
+  const swatch = window.CafeTheme?.swatch || {};
+  grid.replaceChildren();
+  for (const id of CAFE_THEME_IDS) {
+    const info = meta[id] || { name: id, desc: "" };
+    const colors = swatch[id] || {};
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "settings-theme-card ui-interactive";
+    btn.dataset.cafeTheme = id;
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", "false");
+    const sw = document.createElement("span");
+    sw.className = "settings-theme-swatch";
+    sw.setAttribute("aria-hidden", "true");
+    if (colors.deep) sw.style.setProperty("--swatch-deep", colors.deep);
+    if (colors.surface) sw.style.setProperty("--swatch-surface", colors.surface);
+    if (colors.border) sw.style.setProperty("--swatch-border", colors.border);
+    if (colors.accent) sw.style.setProperty("--swatch-accent", colors.accent);
+    for (let i = 0; i < 4; i++) {
+      const cell = document.createElement("span");
+      sw.appendChild(cell);
+    }
+    const copy = document.createElement("span");
+    copy.className = "settings-theme-copy";
+    const name = document.createElement("span");
+    name.className = "settings-theme-name";
+    name.textContent = info.name || id;
+    const desc = document.createElement("span");
+    desc.className = "settings-theme-desc";
+    desc.textContent = info.desc || "";
+    copy.append(name, desc);
+    btn.append(sw, copy);
+    btn.addEventListener("click", () => {
+      const next = CAFE_THEME_IDS.includes(id) ? id : "raven";
+      if (appSettings.colorTheme === next) return;
+      appSettings.colorTheme = next;
+      saveAppSettings();
+      window.CafeTheme?.apply?.(next);
+      syncSettingsThemePicker();
+      if (typeof renderReactionTimeCharts === "function" && typeof loadReactionTimeScores === "function") {
+        renderReactionTimeCharts(loadReactionTimeScores());
+      }
+    });
+    grid.appendChild(btn);
+  }
+  syncSettingsThemePicker();
+}
 function applyAppSettings() {
+  window.CafeTheme?.apply?.(appSettings.colorTheme);
+  syncSettingsThemePicker();
   syncSettingsToggle(document.getElementById("settings-compact-sidebar"), appSettings.compactSidebar === true);
   syncSettingsToggle(document.getElementById("settings-system-sounds"), appSettings.systemSounds);
   syncSettingsToggle(document.getElementById("settings-reduced-motion"), appSettings.reducedMotion);
@@ -7764,11 +7840,13 @@ let settingsModalTitleAnimToken = 0;
 let settingsModalBodyAnimToken = 0;
 const SETTINGS_TAB_TITLES = Object.freeze({
   system: "System",
+  visuals: "Visuals",
   sound: "Sound",
   admin: "Admin"
 });
 function normalizeSettingsTabId(tabId) {
-  const id = tabId === "sound" || tabId === "admin" ? tabId : "system";
+  const id =
+    tabId === "visuals" || tabId === "sound" || tabId === "admin" ? tabId : "system";
   if (id === "admin" && !isCafeNavAdmin()) return "system";
   return id;
 }
@@ -7794,6 +7872,7 @@ function settingsTabPanelMeta(tabId) {
 }
 const SETTINGS_TAB_ICONS = Object.freeze({
   system: "fa-solid fa-desktop",
+  visuals: "fa-solid fa-palette",
   sound: "fa-solid fa-volume-high",
   admin: "fa-solid fa-shield-halved"
 });
@@ -8100,6 +8179,7 @@ function initSettingsModal() {
   const motionToggle = document.getElementById("settings-reduced-motion");
     if (!modal) return;
     initSettingsModalTabs();
+    buildSettingsThemePicker();
   if (backdrop) backdrop.addEventListener("click", closeSettingsModal);
   if (closeBtn) closeBtn.addEventListener("click", closeSettingsModal);
     if (compactToggle) {

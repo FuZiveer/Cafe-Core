@@ -1,0 +1,236 @@
+html[data-cafe-theme="raven"] {
+  --theme-matte-950: #0a0a0c;
+  --theme-matte-900: #131317;
+  --theme-matte-800: #1a1a1e;
+  --theme-matte-700: #26262b;
+  --theme-accent-500: #ff1e43;
+  --theme-accent-600: #e60026;
+  --theme-accent-glow: rgba(255, 30, 67, 0.35);
+  --theme-glow-top: rgba(255, 30, 67, 0.2);
+  --theme-glow-right: rgba(140, 18, 42, 0.15);
+  --theme-glow-left: rgba(200, 45, 72, 0.12);
+  --theme-rail-mid: rgba(255, 30, 67, 0.22);
+  --theme-rail-edge: rgba(255, 30, 67, 0.12);
+  --theme-rail-ornament: rgba(255, 30, 67, 0.38);
+}
+
+html[data-cafe-theme="arctic"] {
+  --theme-matte-950: #070b10;
+  --theme-matte-900: #0e141c;
+  --theme-matte-800: #15202d;
+  --theme-matte-700: #1f2d3d;
+  --theme-accent-500: #38bdf8;
+  --theme-accent-600: #0ea5e9;
+  --theme-accent-glow: rgba(56, 189, 248, 0.35);
+  --theme-glow-top: rgba(56, 189, 248, 0.22);
+  --theme-glow-right: rgba(14, 116, 144, 0.18);
+  --theme-glow-left: rgba(125, 211, 252, 0.12);
+  --theme-rail-mid: rgba(56, 189, 248, 0.24);
+  --theme-rail-edge: rgba(56, 189, 248, 0.12);
+  --theme-rail-ornament: rgba(56, 189, 248, 0.4);
+}
+
+html[data-cafe-theme="ember"] {
+  --theme-matte-950: #0c0907;
+  --theme-matte-900: #16110d;
+  --theme-matte-800: #221a14;
+  --theme-matte-700: #2e241c;
+  --theme-accent-500: #fb923c;
+  --theme-accent-600: #f97316;
+  --theme-accent-glow: rgba(251, 146, 60, 0.35);
+  --theme-glow-top: rgba(251, 146, 60, 0.2);
+  --theme-glow-right: rgba(180, 83, 9, 0.16);
+  --theme-glow-left: rgba(253, 186, 116, 0.1);
+  --theme-rail-mid: rgba(251, 146, 60, 0.22);
+  --theme-rail-edge: rgba(251, 146, 60, 0.11);
+  --theme-rail-ornament: rgba(251, 146, 60, 0.38);
+}
+
+html[data-cafe-theme="grove"] {
+  --theme-matte-950: #060c0a;
+  --theme-matte-900: #0d1612;
+  --theme-matte-800: #14201a;
+  --theme-matte-700: #1c2b24;
+  --theme-accent-500: #34d399;
+  --theme-accent-600: #10b981;
+  --theme-accent-glow: rgba(52, 211, 153, 0.34);
+  --theme-glow-top: rgba(52, 211, 153, 0.18);
+  --theme-glow-right: rgba(6, 95, 70, 0.16);
+  --theme-glow-left: rgba(110, 231, 183, 0.1);
+  --theme-rail-mid: rgba(52, 211, 153, 0.22);
+  --theme-rail-edge: rgba(52, 211, 153, 0.11);
+  --theme-rail-ornament: rgba(52, 211, 153, 0.36);
+}
+
+html[data-cafe-theme="amethyst"] {
+  --theme-matte-950: #0a0810;
+  --theme-matte-900: #12101c;
+  --theme-matte-800: #1a1728;
+  --theme-matte-700: #252136;
+  --theme-accent-500: #a78bfa;
+  --theme-accent-600: #8b5cf6;
+  --theme-accent-glow: rgba(167, 139, 250, 0.35);
+  --theme-glow-top: rgba(167, 139, 250, 0.2);
+  --theme-glow-right: rgba(91, 33, 182, 0.16);
+  --theme-glow-left: rgba(196, 181, 253, 0.11);
+  --theme-rail-mid: rgba(167, 139, 250, 0.22);
+  --theme-rail-edge: rgba(167, 139, 250, 0.12);
+  --theme-rail-ornament: rgba(167, 139, 250, 0.38);
+}
+
+html[data-cafe-theme="sakura"] {
+  --theme-matte-950: #0b090a;
+  --theme-matte-900: #151114;
+  --theme-matte-800: #1e181c;
+  --theme-matte-700: #292228;
+  --theme-accent-500: #f472b6;
+  --theme-accent-600: #ec4899;
+  --theme-accent-glow: rgba(244, 114, 182, 0.35);
+  --theme-glow-top: rgba(244, 114, 182, 0.2);
+  --theme-glow-right: rgba(190, 24, 93, 0.15);
+  --theme-glow-left: rgba(251, 207, 232, 0.11);
+  --theme-rail-mid: rgba(244, 114, 182, 0.22);
+  --theme-rail-edge: rgba(244, 114, 182, 0.12);
+  --theme-rail-ornament: rgba(244, 114, 182, 0.38);
+}
+
+.bg-matte-950 {
+  background-color: var(--theme-matte-950) !important;
+}
+.bg-matte-900 {
+  background-color: var(--theme-matte-900) !important;
+}
+.bg-matte-800 {
+  background-color: var(--theme-matte-800) !important;
+}
+.bg-matte-700 {
+  background-color: var(--theme-matte-700) !important;
+}
+.text-redneon-500 {
+  color: var(--theme-accent-500) !important;
+}
+.text-redneon-600 {
+  color: var(--theme-accent-600) !important;
+}
+.border-matte-700 {
+  border-color: var(--theme-matte-700) !important;
+}
+.hover\:bg-matte-800:hover {
+  background-color: var(--theme-matte-800) !important;
+}
+.hover\:text-redneon-500:hover {
+  color: var(--theme-accent-500) !important;
+}
+.group:hover .group-hover\:text-white {
+  color: #fff;
+}
+.group:hover .group-hover\:text-redneon-500,
+.group-hover\:text-redneon-500 {
+  color: var(--theme-accent-500) !important;
+}
+#nav-indicator,
+#flyout-indicator,
+#flyout-footer-indicator {
+  background-color: var(--theme-matte-800) !important;
+}
+.settings-tab-glider {
+  background-color: var(--theme-matte-800) !important;
+}
+.settings-tab-btn:hover:not(.active),
+.settings-tab-btn:focus-visible:not(.active) {
+  background-color: var(--theme-matte-800) !important;
+}
+.flyout-rule {
+  border-bottom-color: var(--theme-matte-800) !important;
+}
+.modal-title-icon {
+  color: var(--theme-accent-500) !important;
+}
+.discord-auth-profile-btn[aria-expanded="true"] .discord-auth-chevron {
+  color: var(--theme-accent-500);
+}
+
+.settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+@media (min-width: 28rem) {
+  .settings-theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.settings-theme-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.75rem;
+  border: var(--ui-panel-border);
+  border-radius: var(--radius-ui);
+  background-color: var(--theme-matte-900);
+  color: #e2e8f0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-duration) var(--motion-ease-close),
+    box-shadow var(--motion-duration) var(--motion-ease-close),
+    transform var(--motion-duration) var(--motion-ease-close);
+}
+.settings-theme-card:hover {
+  border-color: color-mix(in srgb, var(--theme-accent-500) 45%, var(--theme-matte-800));
+}
+.settings-theme-card:focus-visible {
+  outline: 2px solid var(--theme-accent-500);
+  outline-offset: 2px;
+}
+.settings-theme-card.is-selected {
+  border-color: color-mix(in srgb, var(--theme-accent-500) 70%, var(--theme-matte-700));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent-500) 25%, transparent);
+}
+.settings-theme-swatch {
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-ui);
+  border: 1px solid var(--theme-matte-700);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+.settings-theme-swatch span {
+  display: block;
+}
+.settings-theme-swatch span:nth-child(1) {
+  background: var(--swatch-deep, var(--theme-matte-950));
+}
+.settings-theme-swatch span:nth-child(2) {
+  background: var(--swatch-surface, var(--theme-matte-900));
+}
+.settings-theme-swatch span:nth-child(3) {
+  background: var(--swatch-border, var(--theme-matte-800));
+}
+.settings-theme-swatch span:nth-child(4) {
+  background: var(--swatch-accent, var(--theme-accent-500));
+}
+.settings-theme-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.settings-theme-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.settings-theme-desc {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  line-height: 1.35;
+}
