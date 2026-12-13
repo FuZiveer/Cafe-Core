@@ -9,13 +9,13 @@ const DATA_PATH = path.join(__dirname, "..", "data", "nav-flags.json");
 const REDIS_KEY = "cafe:nav-flags";
 
 function defaultNavFlags() {
-  return { scrims: false, mouseCompare: false };
+  return { scrims: false, mouseCompare: true };
 }
 
 export function normalizeNavFlags(raw) {
   return {
     scrims: raw?.scrims === true,
-    mouseCompare: raw?.mouseCompare === true
+    mouseCompare: raw?.mouseCompare !== false
   };
 }
 

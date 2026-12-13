@@ -52,15 +52,8 @@ function isMouseCompareNavEnabled() {
 function isScrimsNavEnabled() {
   return navFlags.scrims === true;
 }
-function isFlyoutNavItemHidden(_itemId) {
-  return false;
-}
 function flyoutItemsForMenu(type) {
-  return (flyoutData[type]?.items || []).filter((item) => {
-    if (item.type === "divider") return true;
-    if (!item.id) return true;
-    return !isFlyoutNavItemHidden(item.id);
-  });
+  return flyoutData[type]?.items || [];
 }
 const topBarLabels = coreFreeze({
   home: "Home",
@@ -1423,13 +1416,9 @@ function isCafeNavAdmin() {
   const user = typeof window.getDiscordAuthUser === "function" ? window.getDiscordAuthUser() : null;
   return String(user?.username || "").trim().toLowerCase() === "fuziveer";
 }
-function navItemLockedForPublic(itemId) {
-  return false;
-}
 function flyoutNavDisabledReason(itemId) {
   if (itemId === "mm-scrims" && !isScrimsNavEnabled()) return "soon";
   if (itemId === "tool-mouse-compare" && !isMouseCompareNavEnabled()) return "soon";
-  if (navItemLockedForPublic(itemId) && !isCafeNavAdmin()) return "soon";
   if (itemId === "mm-looking-for-team") return "soon";
   if (itemId === "tool-apps") return "soon";
   if (
@@ -1461,11 +1450,11 @@ function applyEmptyPageNavDisabledState(root = document) {
   root.querySelectorAll("[data-nav-flyout]").forEach((control) => {
     const itemId = control.getAttribute("data-nav-flyout");
         if (!itemId) return;
-        setNavControlDisabled(control, isFlyoutItemNavDisabled(itemId));
+    const flyoutReason = flyoutNavDisabledReason(itemId);
+        setNavControlDisabled(control, flyoutReason != null);
     if (!control.classList.contains("home-feature-card")) return;
     const badge = control.querySelector(".home-badge");
         if (!badge) return;
-    const flyoutReason = flyoutNavDisabledReason(itemId);
     if (flyoutReason === "soon") {
       badge.className = "home-badge home-badge--soon";
       badge.textContent = "coming soon";
@@ -6272,6 +6261,18 @@ function getSidebarMotionDurationMs() {
   if (raw.endsWith("s")) return (Number.parseFloat(raw) || 0.15) * 1000;
   return 150;
 }
+function getFlyoutMotionDurationMs() {
+  if (isReducedMotionEnabled()) return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--flyout-motion-duration").trim();
+  if (raw.endsWith("ms")) return Number.parseFloat(raw) || 150;
+  if (raw.endsWith("s")) return (Number.parseFloat(raw) || 0.15) * 1000;
+  return 150;
+}
+function flyoutMotionEaseVar(whenOpen) {
+  const prop = whenOpen ? "--motion-ease-open" : "--motion-ease-close";
+  const ease = getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
+  return ease || (whenOpen ? "ease-out" : "ease-in");
+}
 function scheduleChevronFadeIn() {
   const aside = document.querySelector("aside");
     if (!aside) return;
@@ -6297,6 +6298,7 @@ function scheduleChevronFadeIn() {
 let sidebarNavTooltipBtn = null;
 let sidebarNavFlyoutOverlapTimer = null;
 let sidebarNavTooltipTrackRaf = 0;
+let sidebarNavFlyoutOverlapClearToken = 0;
 const CAFE_UI_TOOLTIP_GAP_PX = 4;
 function getSidebarNavTooltipGapPx() {
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -6423,13 +6425,55 @@ function showSidebarNavTooltipForButton(btn) {
   }
   positionSidebarNavTooltip(btn);
 }
+function setFlyoutSidebarTooltipOverlapOpacity(flyout, opacity, { opening = false } = {}) {
+  if (!flyout) return;
+  const ms = getFlyoutMotionDurationMs();
+  if (ms <= 0) {
+    flyout.style.transition = "none";
+    flyout.style.opacity = String(opacity);
+    return;
+  }
+  flyout.style.transition = `opacity ${ms}ms ${flyoutMotionEaseVar(opening)}`;
+  flyout.style.opacity = String(opacity);
+}
+function clearFlyoutSidebarTooltipOverlapDim() {
+  const flyout = document.getElementById("flyout-panel");
+  if (!flyout) return;
+  const hadInlineOpacity = flyout.style.opacity !== "";
+  const ms = getFlyoutMotionDurationMs();
+  if (!hadInlineOpacity) {
+    flyout.style.transition = "";
+    flyout.style.opacity = "";
+    return;
+  }
+  if (ms <= 0) {
+    flyout.style.transition = "";
+    flyout.style.opacity = "";
+    return;
+  }
+  flyout.style.transition = `opacity ${ms}ms ${flyoutMotionEaseVar(true)}`;
+  flyout.style.opacity = "";
+  const token = (sidebarNavFlyoutOverlapClearToken += 1);
+  setTimeout(() => {
+    if (token !== sidebarNavFlyoutOverlapClearToken) return;
+    if (flyout.style.opacity !== "") return;
+    flyout.style.transition = "";
+  }, ms);
+}
 function checkSidebarNavFlyoutOverlap() {
   const tip = document.getElementById("sidebar-nav-tooltip");
   const flyout = document.getElementById("flyout-panel");
   if (!flyout) return;
-  if (!tip || !shouldTrackSidebarNavTooltipLayout(tip) || flyout.getAttribute("aria-hidden") === "true") {
-    flyout.style.opacity = "";
-    flyout.style.transition = "";
+  if (flyout.getAttribute("aria-hidden") === "true") {
+    clearFlyoutSidebarTooltipOverlapDim();
+    return;
+  }
+  if (!tip || !shouldTrackSidebarNavTooltipLayout(tip)) {
+    clearFlyoutSidebarTooltipOverlapDim();
+    return;
+  }
+  if (sidebarNavTooltipBtn && activeFlyoutParentBtn && sidebarNavTooltipBtn === activeFlyoutParentBtn) {
+    clearFlyoutSidebarTooltipOverlapDim();
     return;
   }
   const flyoutRect = flyout.getBoundingClientRect();
@@ -6439,8 +6483,13 @@ function checkSidebarNavFlyoutOverlap() {
     r.right > flyoutRect.left &&
     r.top < flyoutRect.bottom &&
     r.bottom > flyoutRect.top;
-  flyout.style.transition = "none";
-  flyout.style.opacity = overlapping ? "0.5" : "1";
+  if (overlapping) {
+    if (flyout.style.opacity !== "0.5") {
+      setFlyoutSidebarTooltipOverlapOpacity(flyout, 0.5, { opening: false });
+    }
+    return;
+  }
+  clearFlyoutSidebarTooltipOverlapDim();
 }
 function restoreSidebarNavTooltipAfterFlyout(parentBtn) {
   if (!parentBtn || !shouldShowSidebarNavTooltip()) return;
@@ -6495,6 +6544,14 @@ function positionPanelRailTooltip(btn, text, panel) {
   bottleneckDetectGpuTipTarget = btn;
   revealCafeTooltip(tip, () => layoutPanelRailTooltip(btn, panel));
 }
+function clampCafeTooltipHorizontalCenter(tip, padPx = 8) {
+  if (!tip) return;
+  const rect = tip.getBoundingClientRect();
+  let shift = 0;
+  if (rect.left < padPx) shift = padPx - rect.left;
+  else if (rect.right > window.innerWidth - padPx) shift = window.innerWidth - padPx - rect.right;
+  tip.style.transform = shift ? `translateX(calc(-50% + ${shift}px))` : "translateX(-50%)";
+}
 function positionTopbarActionTooltip(btn, text) {
   const tip = document.getElementById("topbar-action-tooltip");
   if (!tip || !btn) return;
@@ -6513,6 +6570,7 @@ function positionTopbarActionTooltip(btn, text) {
     tip.style.left = `${btnRect.left + btnRect.width / 2}px`;
     tip.style.top = `${belowTopBarPx}px`;
     tip.style.transform = "translateX(-50%)";
+    clampCafeTooltipHorizontalCenter(tip);
   };
   tip.setAttribute("aria-hidden", "false");
   bottleneckDetectGpuTipTarget = null;
@@ -6727,11 +6785,10 @@ function toggleSidebarCollapse() {
         scheduleChevronFadeIn();
     }
   syncSidebarCollapseButtonUi();
-    if (isCollapsed) {
-        closeFlyout();
+  if (isCollapsed) {
     restoreSidebarNavTooltipIfHovered();
-    }
-    syncIndicatorWithSidebarToggle();
+  }
+  syncIndicatorWithSidebarToggle();
 }
 function getSidebarNavIndicatorRoot() {
   return document.getElementById("sidebar-nav-viewport");
@@ -7133,15 +7190,18 @@ function openFlyout(type, parentBtn) {
   resetFlyoutTitleMotion(titleEl);
   resetFlyoutSwapMotion(document.getElementById("flyout-content"));
   resetFlyoutSwapMotion(document.getElementById("flyout-footer"));
+  setFlyoutParentChevron(activeFlyoutParentBtn, false);
+  activeFlyoutType = type;
+  activeFlyoutParentBtn = parentBtn;
   if (titleEl) titleEl.textContent = flyoutData[type].title;
   applyFlyoutMenuContent(type);
   flyout.classList.remove("-translate-x-full", "opacity-0", "pointer-events-none");
   flyout.classList.add("translate-x-0", "opacity-100");
   flyout.setAttribute("aria-hidden", "false");
+  clearFlyoutSidebarTooltipOverlapDim();
+  stopSidebarNavTooltipPoll();
+  stopSidebarNavTooltipTrack();
   hideSidebarNavTooltip();
-  setFlyoutParentChevron(activeFlyoutParentBtn, false);
-  activeFlyoutType = type;
-  activeFlyoutParentBtn = parentBtn;
   setFlyoutParentChevron(parentBtn, true);
 }
 window.cafeTourShell = {
@@ -7170,8 +7230,7 @@ function closeFlyout() {
   flyout.classList.add("-translate-x-full", "opacity-0", "pointer-events-none");
   flyout.classList.remove("translate-x-0", "opacity-100");
   flyout.setAttribute("aria-hidden", "true");
-  flyout.style.opacity = "";
-  flyout.style.transition = "";
+  clearFlyoutSidebarTooltipOverlapDim();
   setFlyoutParentChevron(parentBtn, false);
   flyoutTitleAnimToken += 1;
   flyoutContentAnimToken += 1;
@@ -8134,12 +8193,58 @@ function navFlagsApiUrl() {
   const origin = typeof window.__CAFE_AUTH_ORIGIN === "string" ? window.__CAFE_AUTH_ORIGIN.trim().replace(/\/$/, "") : "";
   return origin ? `${origin}/api/nav-flags` : "/api/nav-flags";
 }
+function syncAdminNavFlagControls() {
+  const scrimsToggle = document.getElementById("settings-admin-scrims-nav");
+  const mouseToggle = document.getElementById("settings-admin-mouse-compare-nav");
+  if (scrimsToggle) {
+    scrimsToggle.checked = navFlags.scrims === true;
+    scrimsToggle.setAttribute("aria-checked", scrimsToggle.checked ? "true" : "false");
+  }
+  if (mouseToggle) {
+    mouseToggle.checked = navFlags.mouseCompare !== false;
+    mouseToggle.setAttribute("aria-checked", mouseToggle.checked ? "true" : "false");
+  }
+}
+async function saveNavFlagsToServer(partial) {
+  if (!isCafeNavAdmin()) return;
+  const body = {
+    scrims: navFlags.scrims === true,
+    mouseCompare: navFlags.mouseCompare !== false,
+    ...partial
+  };
+  try {
+    const res = await fetch(navFlagsApiUrl(), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (res.ok) applyNavFlags(await res.json());
+  } catch {
+  }
+}
+function bindAdminNavFlagControls() {
+  const scrimsToggle = document.getElementById("settings-admin-scrims-nav");
+  if (scrimsToggle && scrimsToggle.dataset.adminNavBound !== "1") {
+    scrimsToggle.dataset.adminNavBound = "1";
+    scrimsToggle.addEventListener("change", () => {
+      void saveNavFlagsToServer({ scrims: scrimsToggle.checked });
+    });
+  }
+  const mouseToggle = document.getElementById("settings-admin-mouse-compare-nav");
+  if (mouseToggle && mouseToggle.dataset.adminNavBound !== "1") {
+    mouseToggle.dataset.adminNavBound = "1";
+    mouseToggle.addEventListener("change", () => {
+      void saveNavFlagsToServer({ mouseCompare: mouseToggle.checked });
+    });
+  }
+}
 function applyNavFlags(next) {
   navFlags = {
     scrims: next?.scrims === true,
     mouseCompare: next?.mouseCompare !== false
   };
-  syncAdminSettingsAccess();
+  syncAdminNavFlagControls();
   applyEmptyPageNavDisabledState(document);
   const flyout = document.getElementById("flyout-panel");
   const flyoutOpen = flyout && !flyout.classList.contains("-translate-x-full") && flyout.getAttribute("aria-hidden") === "false";
@@ -8168,6 +8273,7 @@ function syncAdminSettingsAccess() {
     btn.classList.toggle("hidden", !admin);
   }
   if (!admin && settingsTabId === "admin") setSettingsTab("system", { instant: true });
+  syncAdminNavFlagControls();
   syncSettingsTabGlider({ instant: true });
 }
 function initSettingsModal() {
@@ -8216,6 +8322,7 @@ function initSettingsModal() {
       window.startCafeProductTour({ force: true });
     }
   });
+  bindAdminNavFlagControls();
 }
 function initModalEscapeClose() {
   document.addEventListener("keydown", (event2) => {
@@ -8730,10 +8837,7 @@ window.addEventListener("DOMContentLoaded", () => {
   if (typeof window.initCafeAuthUiGuard === "function") window.initCafeAuthUiGuard();
   window.addEventListener("cafe-discord-auth-change", () => {
     syncAdminSettingsAccess();
-    applyEmptyPageNavDisabledState(document);
-    const flyout = document.getElementById("flyout-panel");
-    const flyoutOpen = flyout && !flyout.classList.contains("-translate-x-full") && flyout.getAttribute("aria-hidden") === "false";
-    if (flyoutOpen && activeFlyoutType) applyFlyoutMenuContent(activeFlyoutType);
+    void refreshNavFlags();
   });
     initSettingsModal();
     syncAdminSettingsAccess();

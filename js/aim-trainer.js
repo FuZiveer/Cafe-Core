@@ -251,7 +251,8 @@
     hubView: "sessions"
   };
   const AIM_LB_PICK_PREFIX = "aim-lb-";
-  let aimLeaderboardTrainingId = TRAININGS[0]?.id || "";
+  const AIM_LEADERBOARD_DEFAULT_TRAINING_ID = "static";
+  let aimLeaderboardTrainingId = AIM_LEADERBOARD_DEFAULT_TRAINING_ID;
   let aimLeaderboardLoadToken = 0;
   let aimBrowserPaneSwapReady = false;
   const ROOM_DEFAULT = Object.freeze({ width: 15, depth: 15, height: 4.5 });
@@ -1125,6 +1126,22 @@
     }
     animateAimTrainerBrowserPaneSwap(applySwap);
   }
+  function aimLeaderboardDefaultAvatarUrl(discordUserId) {
+    const id = String(discordUserId || "").trim();
+    if (!/^\d+$/.test(id)) return "https://cdn.discordapp.com/embed/avatars/0.png";
+    try {
+      const index = Number((BigInt(id) >> 22n) % 6n);
+      return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+    } catch {
+      return "https://cdn.discordapp.com/embed/avatars/0.png";
+    }
+  }
+  function aimLeaderboardAvatarUrl(row, isYou, authUser) {
+    if (isYou && authUser?.avatarUrl) return authUser.avatarUrl;
+    const stored = String(row?.avatarUrl || "").trim();
+    if (stored) return stored;
+    return aimLeaderboardDefaultAvatarUrl(row?.userId);
+  }
   function renderAimLeaderboardRows(rows) {
     const rowsEl = byId("aim-trainer-leaderboard-rows");
     if (!rowsEl) return;
@@ -1133,16 +1150,35 @@
     rowsEl.innerHTML = rows
       .map((row) => {
         const isYou = Boolean(userId && row.userId === userId);
+        const rank = Math.max(1, Math.round(Number(row.rank) || 1));
         const metaBits = [];
         if (row.accuracy != null) metaBits.push(`${row.accuracy}% acc`);
         if (row.timerSec) metaBits.push(`${row.timerSec}s`);
         const meta = metaBits.join(" · ");
-        return `<p class="aim-trainer-leaderboard-row${isYou ? " aim-trainer-leaderboard-row--you" : ""}" role="listitem">
-              <span class="aim-trainer-leaderboard-rank">#${row.rank}</span>
-              <span class="aim-trainer-leaderboard-name">${escapeHtmlText(row.displayName || row.username || "Player")}</span>
-              <span class="aim-trainer-leaderboard-score">${escapeHtmlText(row.primary || "")}</span>
-              <span class="aim-trainer-leaderboard-meta">${escapeHtmlText(meta)}</span>
-            </p>`;
+        const name = escapeHtmlText(row.displayName || row.username || "Player");
+        const score = escapeHtmlText(row.primary || "");
+        const metaHtml = meta ? escapeHtmlText(meta) : "";
+        const avatarSrc = escapeHtmlText(aimLeaderboardAvatarUrl(row, isYou, user));
+        const topClass = rank <= 3 ? ` aim-trainer-leaderboard-row--top aim-trainer-leaderboard-row--top-${rank}` : "";
+        const youClass = isYou ? " aim-trainer-leaderboard-row--you" : "";
+        const youPill = isYou ? `<span class="aim-trainer-leaderboard-you-pill">You</span>` : "";
+        const metaBlock = metaHtml
+          ? `<span class="aim-trainer-leaderboard-meta">${metaHtml}</span>`
+          : "";
+        return `<article class="aim-trainer-leaderboard-row${topClass}${youClass}" role="listitem">
+              <span class="aim-trainer-leaderboard-rank" aria-label="Rank ${rank}">${rank}</span>
+              <div class="aim-trainer-leaderboard-player">
+                <img class="aim-trainer-leaderboard-avatar" src="${avatarSrc}" alt="" width="44" height="44" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://cdn.discordapp.com/embed/avatars/0.png'">
+                <div class="aim-trainer-leaderboard-player-copy">
+                  <span class="aim-trainer-leaderboard-name-row">
+                    <span class="aim-trainer-leaderboard-name">${name}</span>
+                    ${youPill}
+                  </span>
+                  ${metaBlock}
+                </div>
+              </div>
+              <span class="aim-trainer-leaderboard-score">${score}</span>
+            </article>`;
       })
       .join("");
   }
@@ -1191,18 +1227,26 @@
     const pick = byId("aim-trainer-leaderboard-drill-pick");
     if (!pick || pick.dataset.aimLbPickBound === "1") return;
     pick.dataset.aimLbPickBound = "1";
-    if (!aimLeaderboardTrainingId && TRAININGS[0]) {
-      aimLeaderboardTrainingId = TRAININGS[0].id;
-      pick.dataset.value = `${AIM_LB_PICK_PREFIX}${aimLeaderboardTrainingId}`;
+    const parts = buildAimLeaderboardDrillParts();
+    const defaultPart =
+      parts.find((p) => p.id === `${AIM_LB_PICK_PREFIX}${AIM_LEADERBOARD_DEFAULT_TRAINING_ID}`) ||
+      parts[0] ||
+      null;
+    if (defaultPart) {
+      aimLeaderboardTrainingId = trainingIdFromLbPick(defaultPart.id) || aimLeaderboardTrainingId;
     }
     if (typeof initToolPicklist !== "function") return;
-    initToolPicklist(pick, buildAimLeaderboardDrillParts(), {
+    initToolPicklist(pick, parts, {
       onChange: () => {
         aimLeaderboardTrainingId =
           trainingIdFromLbPick(pick.dataset.value) || aimLeaderboardTrainingId;
         if (aimListFilters.hubView === "leaderboard") void loadAimLeaderboardBoard();
       }
     });
+    const setPickValue = window.__cafeCorePicklist?.setValue;
+    if (defaultPart && typeof setPickValue === "function") {
+      setPickValue(pick, defaultPart);
+    }
   }
   function maybeSubmitAimLeaderboardScore() {
     if (activePlaylistSession) return;

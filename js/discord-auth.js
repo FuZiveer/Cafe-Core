@@ -123,6 +123,27 @@
     if (fromConfig && fromConfig !== window.location.origin) return fromConfig;
     return "";
   }
+  function resolveAuthBaseForUi(config) {
+    const fromConfig = resolveAuthBase(config?.authOrigin);
+    if (fromConfig) return fromConfig;
+    const override = authOriginOverride();
+    if (override) return override;
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+      return window.location.origin;
+    }
+    return "";
+  }
+  function primeDiscordAuthHost() {
+    const host = byId("discord-auth-host");
+    if (!host) return;
+    const authBase = resolveAuthBaseForUi({ authOrigin: "" });
+    if (!authBase) return;
+    host.hidden = false;
+    if (host.querySelector("#discord-sign-in-btn") || host.querySelector("#discord-profile-btn")) return;
+    const loginUrl = buildLoginUrl(authBase, "/auth/discord/login");
+    renderSignedOut(host, loginUrl);
+    bindDiscordSignInPending(byId("discord-sign-in-btn"));
+  }
   function apiUrl(authBase, path) {
     const p = path.startsWith("/") ? path : `/${path}`;
     return authBase ? `${authBase}${p}` : p;
@@ -259,11 +280,11 @@
             <a
                 href="${escapeHtml(loginUrl)}"
                 id="discord-sign-in-btn"
-                class="discord-auth-signin topbar-action-btn ui-interactive inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-slate-400 hover:text-white hover:bg-matte-800 border border-matte-800 hover:border-matte-700"
+                class="discord-auth-signin reaction-time-settings-corner ui-interactive"
                 aria-label="Sign in with Discord"
             >
-                <i class="fa-brands fa-discord text-sm text-[#5865F2]" aria-hidden="true"></i>
-                <span class="discord-auth-signin-label text-[10px] font-bold tracking-widest uppercase hidden sm:inline">Sign in</span>
+                <i class="fa-brands fa-discord" aria-hidden="true"></i>
+                <span class="discord-auth-signin-label hidden sm:inline">Sign in</span>
             </a>`;
   }
   function renderSignedIn(host, user, authBase) {
@@ -351,6 +372,13 @@
         loginPath: "/auth/discord/login"
       };
     }
+    if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+      return {
+        configured: true,
+        authOrigin: window.location.origin,
+        loginPath: "/auth/discord/login"
+      };
+    }
     return { configured: false, loginPath: "/auth/discord/login" };
   }
   async function pollDiscordAuthProfile() {
@@ -374,16 +402,18 @@
     if (!host) return;
     const override = authOriginOverride();
     const config = await loadAuthConfig(override);
-    const authBase = resolveAuthBase(config.authOrigin);
-    cachedAuthConfigured = Boolean(config.configured);
-    cachedAuthBase = authBase;
-    if (!config.configured) {
+    const authBase = resolveAuthBaseForUi(config);
+    if (!authBase) {
       host.innerHTML = "";
       host.hidden = true;
       stopDiscordAuthPoll();
       setCurrentDiscordUser(null);
+      cachedAuthConfigured = false;
+      cachedAuthBase = "";
       return;
     }
+    cachedAuthConfigured = Boolean(config.configured) || Boolean(authBase);
+    cachedAuthBase = authBase;
     host.hidden = false;
     await consumePartitionHandoffIfPresent(authBase);
     const loginUrl = buildLoginUrl(authBase, config.loginPath);
@@ -418,7 +448,9 @@
   window.initDiscordAuth = function initDiscordAuth() {
     clearAuthQueryFromUrl();
     bindDiscordAuthVisibility();
+    primeDiscordAuthHost();
     refreshDiscordAuthUi();
   };
   window.refreshDiscordAuthUi = refreshDiscordAuthUi;
+  primeDiscordAuthHost();
 })();
