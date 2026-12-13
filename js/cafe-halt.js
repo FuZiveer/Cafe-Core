@@ -7,9 +7,16 @@
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
+  let showHaltOverlayForVisitors = false;
   let pollTimer = null;
   let hideAfterTransitionTimer = null;
   let adminBound = false;
+  let confirmModalBound = false;
+  let overlayTemplateHtml = "";
+  let haltGuardTimer = null;
+  let haltGuardObserver = null;
+  const HALT_SHELL_SKIP_IDS = new Set(["cafe-halt-overlay", "cafe-halt-confirm-modal"]);
+  const HALT_BLOCK_EVENT_TYPES = ["wheel", "touchmove", "keydown", "keyup", "scroll", "click", "pointerdown"];
 
   function apiBase() {
     const o = window.__CAFE_AUTH_ORIGIN;
@@ -34,6 +41,16 @@
     return document.getElementById("cafe-halt-overlay");
   }
 
+  function confirmModalEl() {
+    return document.getElementById("cafe-halt-confirm-modal");
+  }
+
+  function portalConfirmModal() {
+    const modal = confirmModalEl();
+    if (!modal || modal.parentElement === document.body) return;
+    document.body.appendChild(modal);
+  }
+
   function prefersReducedMotion() {
     return document.documentElement.classList.contains("reduce-motion");
   }
@@ -46,7 +63,135 @@
   }
 
   function shouldBlockVisitors() {
-    return haltStopped && !isCafeHaltAdmin();
+    return haltStopped && showHaltOverlayForVisitors && !isCafeHaltAdmin();
+  }
+
+  function captureOverlayTemplate() {
+    const el = overlayEl();
+    if (el) overlayTemplateHtml = el.outerHTML;
+  }
+
+  function portalOverlayToBody(overlay) {
+    if (!overlay || overlay.parentElement === document.body) return;
+    document.body.appendChild(overlay);
+  }
+
+  function rebuildOverlay() {
+    if (!overlayTemplateHtml) captureOverlayTemplate();
+    if (!overlayTemplateHtml) return null;
+    const wrap = document.createElement("div");
+    wrap.innerHTML = overlayTemplateHtml.trim();
+    const node = wrap.firstElementChild;
+    if (!node) return null;
+    document.body.appendChild(node);
+    return node;
+  }
+
+  function lockAppShell(locked) {
+    for (const child of document.body.children) {
+      if (!(child instanceof HTMLElement)) continue;
+      if (HALT_SHELL_SKIP_IDS.has(child.id)) continue;
+      if (locked) {
+        child.setAttribute("inert", "");
+        child.setAttribute("aria-hidden", "true");
+        child.dataset.cafeHaltInerted = "1";
+      } else if (child.dataset.cafeHaltInerted === "1") {
+        child.removeAttribute("inert");
+        child.removeAttribute("aria-hidden");
+        delete child.dataset.cafeHaltInerted;
+      }
+    }
+    document.body.classList.toggle("cafe-halt-locked", locked);
+  }
+
+  function resetScrollPositions() {
+    try {
+      window.scrollTo(0, 0);
+    } catch {
+    }
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    document.querySelectorAll("#main-content, [data-main-scroll], .main-page").forEach((el) => {
+      if (el instanceof HTMLElement) el.scrollTop = 0;
+    });
+  }
+
+  function onHaltBlockEvent(event) {
+    if (!shouldBlockVisitors()) return;
+    const overlay = overlayEl();
+    if (overlay && (overlay === event.target || overlay.contains(event.target))) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    enforceHaltIntegrity();
+  }
+
+  function setHaltBlockEventsActive(active) {
+    for (const type of HALT_BLOCK_EVENT_TYPES) {
+      document.removeEventListener(type, onHaltBlockEvent, true);
+    }
+    if (!active) return;
+    for (const type of HALT_BLOCK_EVENT_TYPES) {
+      const passive = type === "touchmove" || type === "wheel" || type === "scroll";
+      document.addEventListener(type, onHaltBlockEvent, { capture: true, passive: !passive });
+    }
+  }
+
+  function enforceHaltIntegrity() {
+    if (!shouldBlockVisitors()) return;
+    document.documentElement.classList.add("cafe-core-halted");
+    let overlay = overlayEl();
+    if (!overlay) overlay = rebuildOverlay();
+    if (!overlay) return;
+    portalOverlayToBody(overlay);
+    overlay.hidden = false;
+    overlay.removeAttribute("hidden");
+    overlay.style.removeProperty("display");
+    overlay.style.removeProperty("visibility");
+    overlay.style.removeProperty("opacity");
+    overlay.style.removeProperty("pointer-events");
+    overlay.classList.add(HALT_VISIBLE_CLASS);
+    overlay.setAttribute("aria-hidden", "false");
+    const messageNode = overlay.querySelector("[data-cafe-halt-message]");
+    if (messageNode) messageNode.textContent = haltMessage || DEFAULT_MESSAGE;
+    lockAppShell(true);
+    resetScrollPositions();
+  }
+
+  function startHaltGuard() {
+    if (haltGuardTimer != null) return;
+    enforceHaltIntegrity();
+    setHaltBlockEventsActive(true);
+    haltGuardTimer = window.setInterval(enforceHaltIntegrity, 400);
+    if (haltGuardObserver || typeof MutationObserver === "undefined") return;
+    haltGuardObserver = new MutationObserver(() => {
+      if (shouldBlockVisitors()) enforceHaltIntegrity();
+    });
+    haltGuardObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    haltGuardObserver.observe(document.body, { childList: true });
+    const overlay = overlayEl();
+    if (overlay) {
+      haltGuardObserver.observe(overlay, {
+        attributes: true,
+        attributeFilter: ["class", "hidden", "style", "aria-hidden"]
+      });
+    }
+  }
+
+  function stopHaltGuard() {
+    if (haltGuardTimer != null) {
+      clearInterval(haltGuardTimer);
+      haltGuardTimer = null;
+    }
+    if (haltGuardObserver) {
+      haltGuardObserver.disconnect();
+      haltGuardObserver = null;
+    }
+    setHaltBlockEventsActive(false);
+    lockAppShell(false);
+    document.body.classList.remove("cafe-halt-locked");
   }
 
   function applyHaltOverlay() {
@@ -59,15 +204,15 @@
     clearTimeout(hideAfterTransitionTimer);
 
     if (block) {
-      overlay.hidden = false;
-      overlay.setAttribute("aria-hidden", "false");
       document.documentElement.classList.add("cafe-core-halted");
       requestAnimationFrame(() => {
         overlay.classList.add(HALT_VISIBLE_CLASS);
+        startHaltGuard();
       });
       return;
     }
 
+    stopHaltGuard();
     overlay.classList.remove(HALT_VISIBLE_CLASS);
     document.documentElement.classList.remove("cafe-core-halted");
     const ms = transitionMs();
@@ -84,10 +229,23 @@
     }, ms + 40);
   }
 
-  function applyHaltState(next) {
+  function updateVisitorOverlayPolicy(prevStopped, source) {
+    if (isCafeHaltAdmin()) return;
+    if (source === "boot") {
+      showHaltOverlayForVisitors = haltStopped;
+      return;
+    }
+    if (!haltStopped && prevStopped) {
+      showHaltOverlayForVisitors = false;
+    }
+  }
+
+  function applyHaltState(next, { source = "poll" } = {}) {
+    const prevStopped = haltStopped;
     haltStopped = next?.stopped === true;
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;
+    updateVisitorOverlayPolicy(prevStopped, source);
     applyHaltOverlay();
     syncAdminHaltUi();
     window.dispatchEvent(
@@ -97,11 +255,11 @@
     );
   }
 
-  async function refreshCafeHalt() {
+  async function refreshCafeHalt(source = "poll") {
     try {
       const res = await fetch(haltApiUrl(), { method: "GET", credentials: "include", cache: "no-store" });
       if (!res.ok) return false;
-      applyHaltState(await res.json());
+      applyHaltState(await res.json(), { source });
       return true;
     } catch {
       return false;
@@ -118,7 +276,7 @@
         body: JSON.stringify({ stopped: stopped === true })
       });
       if (!res.ok) return false;
-      applyHaltState(await res.json());
+      applyHaltState(await res.json(), { source: "admin" });
       return true;
     } catch {
       return false;
@@ -128,7 +286,7 @@
   function schedulePoll() {
     clearTimeout(pollTimer);
     pollTimer = setTimeout(() => {
-      void refreshCafeHalt().finally(schedulePoll);
+      void refreshCafeHalt("poll").finally(schedulePoll);
     }, POLL_MS);
   }
 
@@ -159,6 +317,54 @@
     }
   }
 
+  function openHaltConfirmModal() {
+    portalConfirmModal();
+    const modal = confirmModalEl();
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+    document.body.classList.add("cafe-halt-confirm-open");
+    document.getElementById("cafe-halt-confirm-yes")?.focus();
+  }
+
+  function closeHaltConfirmModal() {
+    const modal = confirmModalEl();
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.classList.add("hidden");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("cafe-halt-confirm-open");
+  }
+
+  function bindHaltConfirmModal() {
+    if (confirmModalBound) return;
+    const modal = confirmModalEl();
+    if (!modal) return;
+    confirmModalBound = true;
+    portalConfirmModal();
+    const backdrop = document.getElementById("cafe-halt-confirm-backdrop");
+    const noBtn = document.getElementById("cafe-halt-confirm-no");
+    const yesBtn = document.getElementById("cafe-halt-confirm-yes");
+    const onNo = () => closeHaltConfirmModal();
+    backdrop?.addEventListener("click", onNo);
+    noBtn?.addEventListener("click", onNo);
+    yesBtn?.addEventListener("click", () => {
+      closeHaltConfirmModal();
+      const adminBtn = document.getElementById("settings-admin-halt-btn");
+      if (adminBtn) adminBtn.disabled = true;
+      void setCafeHaltStopped(true).finally(() => {
+        syncAdminHaltUi();
+      });
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (!modal.classList.contains("is-open")) return;
+      event.preventDefault();
+      closeHaltConfirmModal();
+    });
+  }
+
   function bindAdminHaltButton() {
     if (adminBound) return;
     const btn = document.getElementById("settings-admin-halt-btn");
@@ -166,30 +372,30 @@
     adminBound = true;
     btn.addEventListener("click", () => {
       if (!isCafeHaltAdmin()) return;
-      const enabling = haltStopped;
-      if (!enabling) {
-        const ok = window.confirm(
-          "Stop Café Core for all visitors? They will see a full-screen loading message until you enable it again."
-        );
-        if (!ok) return;
+      if (haltStopped) {
+        btn.disabled = true;
+        void setCafeHaltStopped(false).finally(() => {
+          syncAdminHaltUi();
+        });
+        return;
       }
-      btn.disabled = true;
-      void setCafeHaltStopped(!haltStopped).finally(() => {
-        syncAdminHaltUi();
-      });
+      openHaltConfirmModal();
     });
   }
 
   function init() {
+    captureOverlayTemplate();
+    portalOverlayToBody(overlayEl());
+    bindHaltConfirmModal();
     bindAdminHaltButton();
     syncAdminHaltUi();
-    void refreshCafeHalt().finally(schedulePoll);
+    void refreshCafeHalt("boot").finally(schedulePoll);
     window.addEventListener("cafe-discord-auth-change", () => {
       applyHaltOverlay();
       syncAdminHaltUi();
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void refreshCafeHalt();
+      if (document.visibilityState === "visible") void refreshCafeHalt("poll");
     });
   }
 

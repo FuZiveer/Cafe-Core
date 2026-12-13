@@ -9189,6 +9189,25 @@ html.reduce-motion #page-scrims .scrims-match-timer .bl-scrim-digit-strip {
 html.cafe-core-halted body {
   overflow: hidden;
 }
+html.cafe-core-halted body.cafe-halt-locked {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden !important;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+html.cafe-core-halted body.cafe-halt-locked > *:not(#cafe-halt-overlay):not(#cafe-halt-confirm-modal) {
+  pointer-events: none !important;
+  user-select: none !important;
+}
+html.cafe-core-halted #cafe-halt-overlay.is-visible {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
 html.reduce-motion .cafe-halt-overlay {
   transition-duration: 0ms;
 }
@@ -9202,4 +9221,29 @@ html.reduce-motion .cafe-halt-spinner {
 .settings-admin-halt-btn--live:hover {
   border-color: rgb(34 197 94 / 0.85);
   color: #bbf7d0;
+}
+.settings-admin-halt-btn--danger {
+  border-color: rgb(255 30 67 / 0.55);
+  color: #fda4af;
+}
+.settings-admin-halt-btn--danger:hover {
+  border-color: rgb(255 30 67 / 0.85);
+  color: #fecdd3;
+}
+.cafe-halt-confirm-modal.hidden {
+  display: none !important;
+}
+.cafe-halt-confirm-modal:not(.hidden) {
+  display: flex;
+}
+.cafe-halt-confirm-modal.is-open .cafe-halt-confirm-backdrop,
+.cafe-halt-confirm-modal.is-open .modal-backdrop {
+  opacity: 1;
+  transition: opacity var(--motion-duration) var(--motion-ease-open);
+}
+.cafe-halt-confirm-panel {
+  border: var(--ui-panel-border);
+}
+body.cafe-halt-confirm-open {
+  overflow: hidden;
 }
