@@ -9,6 +9,7 @@
 
   let haltStopped = false;
   let haltMessage = DEFAULT_MESSAGE;
+  let haltRevision = 0;
   let pollTimer = null;
   let overlayReconcileTimer = null;
   let overlayReconcileFetchTick = 0;
@@ -257,7 +258,7 @@
     } else if (!block && (shown || document.documentElement.classList.contains("cafe-core-halted"))) {
       releaseHaltOverlay(overlayEl());
     }
-    if (shown || haltStopped) {
+    if (shown) {
       overlayReconcileFetchTick += 1;
       if (overlayReconcileFetchTick % 6 === 0) void refreshCafeHalt();
     } else {
@@ -308,6 +309,9 @@
   }
 
   function applyHaltState(next) {
+    const rev = Math.max(0, Math.round(Number(next?.revision) || 0));
+    if (haltRevision > 0 && rev < haltRevision) return;
+    if (rev >= haltRevision) haltRevision = rev;
     haltStopped = next?.stopped === true;
     haltMessage =
       typeof next?.message === "string" && next.message.trim() ? next.message.trim() : DEFAULT_MESSAGE;

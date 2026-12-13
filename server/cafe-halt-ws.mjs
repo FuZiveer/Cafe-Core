@@ -1,12 +1,11 @@
 import { WebSocketServer } from "ws";
 import { readCafeHaltState, normalizeHaltState } from "./cafe-halt.mjs";
-import { usesUpstashRedis, upstashRedisGetJson } from "./upstash-redis.mjs";
+import { usesUpstashRedis } from "./upstash-redis.mjs";
 
 export const CAFE_HALT_WS_PATH = "/ws/cafe-halt";
-const REDIS_KEY = "cafe:site-halt";
 
 const clients = new Set();
-let lastFanoutUpdatedAt = null;
+let lastFanoutRevision = 0;
 let fanoutTimer = null;
 
 export function cafeHaltWirePayload(state) {
@@ -16,7 +15,8 @@ export function cafeHaltWirePayload(state) {
     ok: true,
     stopped: s.stopped,
     message: s.message,
-    updatedAt: s.updatedAt
+    updatedAt: s.updatedAt,
+    revision: s.revision
   };
 }
 
@@ -26,7 +26,7 @@ function haltMessage(state) {
 
 export function broadcastCafeHaltState(state) {
   const normalized = normalizeHaltState(state);
-  lastFanoutUpdatedAt = normalized.updatedAt;
+  lastFanoutRevision = normalized.revision || 0;
   const payload = haltMessage(normalized);
   if (clients.size === 0) return;
   for (const ws of clients) {
@@ -64,22 +64,21 @@ export function handleCafeHaltUpgrade(request, socket, head, pathname) {
 
 async function fanoutTick() {
   if (!usesUpstashRedis() || clients.size === 0) return;
-  let stored;
+  let state;
   try {
-    stored = await upstashRedisGetJson(REDIS_KEY);
+    state = await readCafeHaltState();
   } catch {
     return;
   }
-  if (!stored || typeof stored !== "object") return;
-  const at = typeof stored.updatedAt === "string" ? stored.updatedAt : null;
-  if (!at || at === lastFanoutUpdatedAt) return;
-  broadcastCafeHaltState(stored);
+  const rev = state.revision || 0;
+  if (rev <= lastFanoutRevision) return;
+  broadcastCafeHaltState(state);
 }
 
 export function startCafeHaltRedisFanout() {
   if (fanoutTimer != null || !usesUpstashRedis()) return;
   void readCafeHaltState().then((s) => {
-    lastFanoutUpdatedAt = s.updatedAt;
+    lastFanoutRevision = s.revision || 0;
   });
   const ms = Math.max(200, Math.round(Number(process.env.CAFE_HALT_FANOUT_MS) || 450));
   fanoutTimer = setInterval(() => {

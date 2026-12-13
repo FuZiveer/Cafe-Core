@@ -6,11 +6,16 @@ import { usesUpstashRedis, upstashRedisGetJson, upstashRedisSetJson } from "./up
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = path.join(__dirname, "..", "data", "cafe-halt.json");
-const REDIS_KEY = "cafe:site-halt";
+export const REDIS_HALT_KEY = "cafe:site-halt";
 export const CAFE_HALT_DEFAULT_MESSAGE = "FuZiveer stopped cafe core";
 
 function defaultHaltState() {
-  return { stopped: false, message: CAFE_HALT_DEFAULT_MESSAGE, updatedAt: null };
+  return {
+    stopped: false,
+    message: CAFE_HALT_DEFAULT_MESSAGE,
+    updatedAt: null,
+    revision: 0
+  };
 }
 
 export function normalizeHaltState(raw) {
@@ -20,7 +25,8 @@ export function normalizeHaltState(raw) {
       typeof raw?.message === "string" && raw.message.trim()
         ? raw.message.trim()
         : CAFE_HALT_DEFAULT_MESSAGE,
-    updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : null
+    updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : null,
+    revision: Math.max(0, Math.round(Number(raw?.revision) || 0))
   };
 }
 
@@ -40,15 +46,33 @@ function writeHaltToFile(state) {
   return normalized;
 }
 
-export async function readCafeHaltState() {
-  if (usesUpstashRedis()) {
-    try {
-      const stored = await upstashRedisGetJson(REDIS_KEY);
-      if (stored && typeof stored === "object") return normalizeHaltState(stored);
-    } catch {
-    }
+function pickNewerHaltState(a, b) {
+  const revA = a.revision || 0;
+  const revB = b.revision || 0;
+  if (revA !== revB) return revB > revA ? b : a;
+  const atA = a.updatedAt || "";
+  const atB = b.updatedAt || "";
+  if (atA && atB) return atB > atA ? b : a;
+  if (atB) return b;
+  if (atA) return a;
+  return b;
+}
+
+async function readHaltFromRedis() {
+  if (!usesUpstashRedis()) return null;
+  try {
+    const stored = await upstashRedisGetJson(REDIS_HALT_KEY);
+    if (stored && typeof stored === "object") return normalizeHaltState(stored);
+  } catch {
   }
-  return readHaltFromFile();
+  return null;
+}
+
+export async function readCafeHaltState() {
+  const fileState = readHaltFromFile();
+  const redisState = await readHaltFromRedis();
+  if (!redisState) return fileState;
+  return pickNewerHaltState(fileState, redisState);
 }
 
 export async function writeCafeHaltState(partial) {
@@ -56,16 +80,18 @@ export async function writeCafeHaltState(partial) {
   const next = normalizeHaltState({
     ...current,
     ...partial,
+    revision: (current.revision || 0) + 1,
     updatedAt: new Date().toISOString()
   });
+  writeHaltToFile(next);
   if (usesUpstashRedis()) {
     try {
-      await upstashRedisSetJson(REDIS_KEY, next);
-      return next;
-    } catch {
+      await upstashRedisSetJson(REDIS_HALT_KEY, next);
+    } catch (err) {
+      console.warn("[cafe-halt] Upstash SET failed:", err?.message || err);
     }
   }
-  return writeHaltToFile(next);
+  return next;
 }
 
 function isSiteAdmin(user) {
@@ -95,7 +121,13 @@ export async function handleCafeHaltApiRequest(req, res, url, cfg) {
   if (req.method === "GET") {
     applyCors(req, res, cfg);
     const state = await readCafeHaltState();
-    sendJson(res, 200, { ok: true, stopped: state.stopped, message: state.message, updatedAt: state.updatedAt });
+    sendJson(res, 200, {
+      ok: true,
+      stopped: state.stopped,
+      message: state.message,
+      updatedAt: state.updatedAt,
+      revision: state.revision
+    });
     return true;
   }
   if (req.method === "POST") {
@@ -117,7 +149,13 @@ export async function handleCafeHaltApiRequest(req, res, url, cfg) {
     });
     const { broadcastCafeHaltState } = await import("./cafe-halt-ws.mjs");
     broadcastCafeHaltState(state);
-    sendJson(res, 200, { ok: true, stopped: state.stopped, message: state.message, updatedAt: state.updatedAt });
+    sendJson(res, 200, {
+      ok: true,
+      stopped: state.stopped,
+      message: state.message,
+      updatedAt: state.updatedAt,
+      revision: state.revision
+    });
     return true;
   }
   return false;
